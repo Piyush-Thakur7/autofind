@@ -9,18 +9,18 @@ from __future__ import annotations
 import json
 import pathlib
 import py_compile
-import subprocess
-import sys
-import tempfile
+import re
+import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
 def main() -> int:
-    # 1. Compile all Python scripts
-    for py_file in sorted((ROOT / "scripts").glob("*.py")):
+    # 1. Compile all Python scripts and tests
+    py_targets = sorted((ROOT / "scripts").glob("*.py")) + sorted((ROOT / "tests").glob("*.py"))
+    for py_file in py_targets:
         py_compile.compile(str(py_file), doraise=True)
-    print("PASS: Python syntax compilation")
+    print(f"PASS: Python syntax compilation ({len(py_targets)} files)")
 
     # 2. Validate catalog.json schema
     catalog = json.loads((ROOT / "catalog.json").read_text(encoding="utf-8"))
@@ -30,6 +30,8 @@ def main() -> int:
         "id",
         "name",
         "kind",
+        "category",
+        "tags",
         "cost",
         "approxSizeMB",
         "minRamGB",
@@ -37,10 +39,15 @@ def main() -> int:
         "installHint",
         "solvesGap",
     }
+    seen_ids: set[str] = set()
     for tool in tools:
         missing = required - set(tool.keys())
         assert not missing, f"{tool.get('id')} missing keys: {missing}"
         assert tool["cost"] == "free", f"{tool.get('id')} must be free"
+        assert isinstance(tool["tags"], list) and len(tool["tags"]) >= 2, f"{tool.get('id')} needs tags"
+        tid = tool["id"]
+        assert tid not in seen_ids, f"Duplicate tool id: {tid}"
+        seen_ids.add(tid)
     print(f"PASS: catalog.json schema ({len(tools)} free tools)")
 
     # 3. Verify Antigravity and Claude Code SKILL.md mirrors match
@@ -55,57 +62,35 @@ def main() -> int:
         assert b"\r\n" not in raw, f"{sh_name} contains CRLF line endings"
     print("PASS: Shell scripts LF line endings")
 
-    # 5. End-to-end smoke test in isolated temp directory
-    with tempfile.TemporaryDirectory() as tmp:
-        tmp_path = pathlib.Path(tmp)
-        skill_dir = tmp_path / "ws" / ".agents" / "skills" / "sample-a11y"
-        skill_dir.mkdir(parents=True)
-        (skill_dir / "SKILL.md").write_text(
-            "\ufeff---\nname: sample-a11y\ndescription: Audit React accessibility and mobile contrast bugs.\n---\n# Sample\n",
-            encoding="utf-8",
-        )
-        profile_out = tmp_path / "profile.json"
-        index_out = tmp_path / "index.json"
+    # 5. Built-in privacy / secret leak scan across repository files
+    leak_patterns = [
+        r"gho_[A-Za-z0-9]{10,}",
+        r"ghp_[A-Za-z0-9]{10,}",
+        r"sk-[A-Za-z0-9]{15,}",
+        r"AIza[A-Za-z0-9_-]{20,}",
+        r"-----BEGIN (?:RSA|OPENSSH|EC) PRIVATE KEY-----",
+        r"(?i)C:\\Users\\[A-Za-z0-9._-]+",
+        r"(?i)C:/Users/[A-Za-z0-9._-]+",
+        r"/Users/[A-Za-z0-9._-]+/",
+        r"password\s*=\s*['\"][^'\"]+['\"]",
+    ]
+    self_path = pathlib.Path(__file__).resolve()
+    for path in sorted(ROOT.rglob("*")):
+        if path.is_file() and ".git" not in path.parts and "__pycache__" not in path.parts:
+            if path.resolve() == self_path:
+                continue
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            for pat in leak_patterns:
+                assert not re.search(pat, text), f"Privacy/secret leak `{pat}` in {path}"
+    print("PASS: Privacy and secret leak scan clean")
 
-        subprocess.run(
-            [sys.executable, str(ROOT / "scripts" / "machine_profile.py"), "--out", str(profile_out)],
-            check=True,
-            capture_output=True,
-        )
-        subprocess.run(
-            [
-                sys.executable,
-                str(ROOT / "scripts" / "build_index.py"),
-                "--workspace",
-                str(tmp_path / "ws"),
-                "--out",
-                str(index_out),
-            ],
-            check=True,
-            capture_output=True,
-        )
-        qres = subprocess.run(
-            [
-                sys.executable,
-                str(ROOT / "scripts" / "query_index.py"),
-                "react accessibility mobile",
-                "--index",
-                str(index_out),
-                "--profile",
-                str(profile_out),
-                "--catalog",
-                str(ROOT / "catalog.json"),
-                "--json",
-            ],
-            check=True,
-            capture_output=True,
-            text=True,
-        )
-        payload = json.loads(qres.stdout)
-        names = [s["name"] for s in payload["skills"]]
-        assert "sample-a11y" in names, f"Expected sample-a11y in {names}"
-        assert len(payload["catalogCandidates"]) > 0, "Expected matching free catalog candidates"
-    print("PASS: End-to-end smoke test (profile -> build_index -> query_index)")
+    # 6. Run unittest suite
+    suite = unittest.defaultTestLoader.discover(str(ROOT / "tests"), pattern="test_*.py")
+    runner = unittest.TextTestRunner(verbosity=2)
+    result = runner.run(suite)
+    if not result.wasSuccessful():
+        return 1
+    print(f"PASS: Unit & security tests ({result.testsRun} tests)")
     return 0
 
 

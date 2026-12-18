@@ -1,5 +1,10 @@
 # autofind
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Python 3.10+ Stdlib](https://img.shields.io/badge/Python-3.10%2B%20Stdlib-3776AB.svg)](scripts/autofind_cli.py)
+[![Dependencies: Zero](https://img.shields.io/badge/Dependencies-Zero-16A34A.svg)](CONTRIBUTING.md)
+[![Agents: Antigravity | Claude Code | Codex](https://img.shields.io/badge/Agents-Antigravity%20%7C%20Claude%20Code%20%7C%20Codex-6366F1.svg)](#cross-agent-support)
+
 Lightweight, cross-agent stack auditor, unlimited skill-vault router, and gap detector for **Antigravity**, **Claude Code**, and **Codex**.
 
 Type `/autofind` before or alongside any request. Instead of guessing tools or hitting prompt skill-budget limits, the agent audits your locally installed skills, vault skills, connected MCP servers, plugins, and machine specs, shows you a compact execution plan with any missing gaps or optional free upgrades, **waits for your confirmation**, and then runs the task in full quality.
@@ -9,7 +14,7 @@ Prompt with /autofind
         │
         ▼
 [Phase 1: Read-Only Audit]
-  ├─ Runs scripts/query_index.py "<task>" (~1-4 KB top matches, never dumps huge index)
+  ├─ Runs autofind_cli.py query "<task>" (BM25 + synonym ranker, never dumps huge JSON)
   ├─ Checks active MCPs, plugins, subagents, & ~/.autofind/machine-profile.json
   ├─ Selects every relevant, non-redundant skill & tool + detects gaps
   └─ Prints compact Audit Card (~120 tokens)
@@ -28,10 +33,10 @@ Prompt with /autofind
 
 | Problem | How `autofind` Solves It |
 |---|---|
-| Agents truncate skill lists once you cross context limits | `scripts/build_index.py` indexes all installed skills & custom `~/.autofind/vault/` skills into one tiny `local-index.json` |
-| Loading many skills burns tokens & causes conflicting rules | Router inspects 1-line index metadata first and loads only genuinely useful, non-redundant `SKILL.md` files |
+| Agents truncate skill lists once you cross context limits | `build_index.py` indexes all installed skills & custom `~/.autofind/vault/` skills into one compact `local-index.json` |
+| Reading large skill lists wastes tokens & adds rule conflicts | `query_index.py` ranks matches locally using BM25 + dev synonyms and surfaces only relevant candidates |
 | Agents start editing or skip checks before you approve tools | Mandatory **Phase 2 confirmation gate** asks `"Are you sure?"` before any file mutation or install |
-| Heavy or paid tool recommendations break modest laptops | Checks local `machine-profile.json` and recommends only free, lightweight tools from `catalog.json` |
+| Heavy or paid tool recommendations break modest laptops | Checks local `machine-profile.json` and suggests only free, lightweight tools from `catalog.json` (`22` curated entries) |
 
 ## Cross-Agent Support
 
@@ -62,11 +67,25 @@ chmod +x install.sh && ./install.sh
 ```
 
 What the installer does:
-1. Creates `~/.autofind/vault/` and copies `catalog.json` + indexing scripts into `~/.autofind/`.
+1. Creates `~/.autofind/vault/` and copies `catalog.json` + CLI scripts into `~/.autofind/`.
 2. Copies the `/autofind` skill and tiny trigger rule into whichever agent folders exist on your machine (`~/.gemini/config`, `~/.claude`, `~/.codex`) without modifying your existing skills.
 3. Generates `~/.autofind/machine-profile.json` and `~/.autofind/local-index.json` locally using Python 3 standard library only (zero `pip` installs).
 
-To use `autofind` inside a specific project without global installation, copy `.agents/`, `.claude/`, `AGENTS.md`, `CLAUDE.md`, and `GEMINI.md` into your project root.
+To verify your installation right after setup:
+
+```bash
+python ~/.autofind/scripts/autofind_cli.py doctor
+```
+
+## Unified CLI Commands
+
+| Command | Purpose |
+|---|---|
+| `python ~/.autofind/scripts/autofind_cli.py doctor` | Verify global agent triggers, skill index health, and machine profile |
+| `python ~/.autofind/scripts/autofind_cli.py query "<task>"` | Test BM25 skill ranking and spec-safe free tool matching |
+| `python ~/.autofind/scripts/autofind_cli.py add-vault <name> --description "..."` | Scaffold a safe new vault skill and refresh `local-index.json` |
+| `python ~/.autofind/scripts/autofind_cli.py index` | Re-index local & custom vault skills (pass `--workspace <dir>` if needed) |
+| `python ~/.autofind/scripts/autofind_cli.py profile` | Refresh non-identifying hardware & runtime snapshot |
 
 ## Example Usage & Output
 
@@ -91,18 +110,12 @@ Are you sure? Shall I proceed and execute this task using the audited setup abov
 Reply: yes | yes + install | edit <changes>
 ```
 
-## Unlimited Skills Vault (Beyond Default Quotas)
+## Unlimited Skills Vault
 
-Store as many custom skills as you need under `~/.autofind/vault/<skill-name>/SKILL.md`, then refresh the local index:
-
-```bash
-python ~/.autofind/scripts/build_index.py
-```
-
-To also index project-local skills alongside global skills:
+Store custom skills under `~/.autofind/vault/<skill-name>/SKILL.md` (see [examples/pre-ship-checklist/SKILL.md](examples/pre-ship-checklist/SKILL.md)) or scaffold one safely via CLI:
 
 ```bash
-python ~/.autofind/scripts/build_index.py --workspace /path/to/your/project
+python ~/.autofind/scripts/autofind_cli.py add-vault my-workflow --description "Run project build and diff checks before committing."
 ```
 
 ## Repository Structure
@@ -114,15 +127,18 @@ autofind/
 ├── .claude/commands/autofind.md       # Native /autofind slash command
 ├── rules/autofind-trigger.md          # Compact always-on rule (~60 tokens)
 ├── AGENTS.md / CLAUDE.md / GEMINI.md  # Workspace-level agent entry points
-├── catalog.json                       # Curated directory of free, lightweight tools
+├── catalog.json                       # Curated directory of 22 free, lightweight tools
+├── examples/pre-ship-checklist/       # Ready-to-copy sample vault skill
 ├── scripts/
+│   ├── autofind_cli.py                # Unified CLI (query, index, profile, doctor, add-vault)
 │   ├── build_index.py                 # Frontmatter-only local + vault skill indexer
 │   ├── machine_profile.py             # Non-identifying hardware/runtime detector
-│   ├── query_index.py                 # Low-token keyword matcher (~1 KB output)
-│   └── verify.py                      # Offline self-test & schema validator
-├── skills-vault/README.md             # Guide for unlimited custom skill storage
+│   ├── query_index.py                 # BM25 + synonym skill & tool matcher
+│   └── verify.py                      # Offline test, schema, parity & security suite
+├── tests/test_autofind.py             # Standard-library unittest suite
 ├── install.ps1 / install.sh           # Non-destructive global installers
 ├── uninstall.ps1 / uninstall.sh       # Clean cross-platform uninstallers
+├── CHANGELOG.md / CONTRIBUTING.md     # Release notes & contributor rules
 ├── .gitattributes                     # LF/CRLF line-ending enforcement
 ├── SECURITY.md                        # Security boundaries & threat model
 └── LICENSE                            # MIT
@@ -131,9 +147,16 @@ autofind/
 ## Security & Privacy
 
 - **Zero personal files in Git:** `.autofind/`, `local-index.json`, `machine-profile.json`, `.env*`, keys, and tokens are excluded via `.gitignore`.
-- **Frontmatter-only indexing:** `build_index.py` ignores symlinks escaping skill roots, caps reads at `64 KB`, and extracts only `name` and short `description` (`<= 140` chars).
+- **Frontmatter-only indexing:** `build_index.py` skips symlinks escaping roots, skips `inactive-skills/`, caps reads at `64 KB`, strips UTF-8 BOM safely, and extracts only `name` and short `description` (`<= 140` chars).
+- **Path-traversal protection:** `add-vault` strictly validates lowercase hyphenated names (`^[a-z0-9][a-z0-9-]{1,48}$`) and enforces containment inside `~/.autofind/vault/`.
 - **Opt-in installs only:** External tools are never installed automatically without an explicit `yes + install`.
 - See [SECURITY.md](SECURITY.md) for the full threat model.
+
+## Verify Locally
+
+```bash
+python scripts/verify.py
+```
 
 ## Uninstall
 
@@ -150,9 +173,3 @@ chmod +x uninstall.sh && ./uninstall.sh
 ```
 
 Pass `-RemoveVault` (Windows) or `--remove-vault` (macOS/Linux) if you also want to delete `~/.autofind/`.
-
-## Verify Locally
-
-```bash
-python scripts/verify.py
-```

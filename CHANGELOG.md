@@ -1,0 +1,21 @@
+# Changelog
+
+All notable changes to `autofind` are documented in this file.
+
+## [1.2.0] - 2026-12-18
+
+### Added
+- **BM25 + Synonym Retrieval (`scripts/query_index.py`):** Corpus-IDF skill ranking, suffix stemming, and dev synonym expansion (`db`/`sql`/`postgres`, `ui`/`a11y`/`contrast`, `py`/`python`/`ruff`, etc.) in zero-dependency Python stdlib.
+- **Unified CLI (`scripts/autofind_cli.py`):** Added `query`, `index`, `profile`, `doctor`, `add-vault` (with strict name/path-traversal validation), and `verify`.
+- **Expanded Free Catalog (`catalog.json`):** Added tags and `9` additional free tools/MCPs (`gitleaks`, `osv-scanner`, `shellcheck`, `knip`, `sqlite3-cli`, `github-mcp`, `fetch-mcp`, `memory-mcp`, `sequential-thinking-mcp`) — `22` total.
+- **Unit & Security Test Suite (`tests/test_autofind.py`):** Automated coverage for BOM/multi-line frontmatter, `64 KB` / symlink / `inactive-skills` boundaries, BM25 ranking, RAM/disk filtering, runtime deduplication, and `add-vault` path safety.
+- **Community & Example Files:** Added `CHANGELOG.md`, `CONTRIBUTING.md`, `examples/pre-ship-checklist/SKILL.md`, and `.github/ISSUE_TEMPLATE/`.
+
+### Changed
+- Removed artificial `max 3` skill limit: `/autofind` selects every genuinely relevant, non-redundant skill needed for the task.
+- Added `--no-home` and `indexedAt` timestamp to `scripts/build_index.py`.
+
+## [1.0.0] - 2026-12-18
+
+### Added
+- Initial release of cross-agent `/autofind` router (`Antigravity`, `Claude Code`, `Codex`) with Phase 1 read-only audit, Phase 2 confirmation gate, `install.ps1` / `install.sh`, `uninstall.ps1` / `uninstall.sh`, `SECURITY.md`, and `.gitattributes`.

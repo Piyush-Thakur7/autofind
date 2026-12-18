@@ -8,6 +8,7 @@ Never reads skill bodies, .env files, tokens, or symlinks escaping allowed roots
 from __future__ import annotations
 
 import argparse
+import datetime
 import json
 import os
 import pathlib
@@ -135,22 +136,40 @@ def main() -> int:
         help="Optional workspace path to also scan (.agents/skills, .claude/skills, skills-vault).",
     )
     parser.add_argument(
+        "--vault-dir",
+        type=pathlib.Path,
+        default=None,
+        help="Optional custom vault directory to scan.",
+    )
+    parser.add_argument(
         "--out",
         type=pathlib.Path,
         default=pathlib.Path.home() / ".autofind" / "local-index.json",
         help="Output JSON path (default: ~/.autofind/local-index.json).",
     )
+    parser.add_argument(
+        "--no-home",
+        action="store_true",
+        help="Scan only --workspace / --vault-dir roots and skip user home directories.",
+    )
     args = parser.parse_args()
 
     home = pathlib.Path.home()
-    roots: list[tuple[pathlib.Path, str]] = [
-        (home / ".gemini" / "config" / "skills", "antigravity-skill"),
-        (home / ".gemini" / "config" / "plugins", "antigravity-plugin"),
-        (home / ".gemini" / "antigravity" / "builtin" / "skills", "antigravity-builtin"),
-        (home / ".claude" / "skills", "claude-skill"),
-        (home / ".codex" / "skills", "codex-skill"),
-        (home / ".autofind" / "vault", "vault"),
-    ]
+    roots: list[tuple[pathlib.Path, str]] = []
+    if not args.no_home:
+        roots.extend(
+            [
+                (home / ".gemini" / "config" / "skills", "antigravity-skill"),
+                (home / ".gemini" / "config" / "plugins", "antigravity-plugin"),
+                (home / ".gemini" / "antigravity" / "builtin" / "skills", "antigravity-builtin"),
+                (home / ".claude" / "skills", "claude-skill"),
+                (home / ".codex" / "skills", "codex-skill"),
+                (home / ".autofind" / "vault", "vault"),
+            ]
+        )
+
+    if args.vault_dir:
+        roots.append((args.vault_dir.resolve(), "vault"))
 
     if args.workspace:
         ws = args.workspace.resolve()
@@ -175,6 +194,7 @@ def main() -> int:
     args.out.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "schemaVersion": 1,
+        "indexedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "count": len(all_entries),
         "skills": all_entries,
     }

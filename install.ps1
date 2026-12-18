@@ -19,6 +19,7 @@ Copy-Item -Force (Join-Path $RepoRoot 'catalog.json') (Join-Path $AutofindHome '
 Copy-Item -Force (Join-Path $RepoRoot 'scripts\build_index.py') (Join-Path $ScriptsDest 'build_index.py')
 Copy-Item -Force (Join-Path $RepoRoot 'scripts\machine_profile.py') (Join-Path $ScriptsDest 'machine_profile.py')
 Copy-Item -Force (Join-Path $RepoRoot 'scripts\query_index.py') (Join-Path $ScriptsDest 'query_index.py')
+Copy-Item -Force (Join-Path $RepoRoot 'scripts\autofind_cli.py') (Join-Path $ScriptsDest 'autofind_cli.py')
 
 $SkillSrc = Join-Path $RepoRoot '.agents\skills\autofind\SKILL.md'
 $RuleSrc = Join-Path $RepoRoot 'rules\autofind-trigger.md'

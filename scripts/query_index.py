@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """
-Low-token query helper for /autofind Phase 1.
+Low-token BM25 + synonym query helper for /autofind Phase 1.
 Matches a task query against ~/.autofind/local-index.json and ~/.autofind/catalog.json
-(filtered by ~/.autofind/machine-profile.json) and prints only the top matches (~1 KB).
+(filtered by ~/.autofind/machine-profile.json) and prints only the top matches.
 Standard library only.
 """
 
 from __future__ import annotations
 
 import argparse
+import collections
 import json
+import math
 import pathlib
 import re
 from typing import Any
@@ -33,6 +35,7 @@ STOP_WORDS = {
     "it",
     "me",
     "my",
+    "need",
     "of",
     "on",
     "or",
@@ -51,63 +54,76 @@ STOP_WORDS = {
     "your",
 }
 
-UI_KEYWORDS = {
-    "accessibility",
-    "a11y",
-    "aria",
-    "contrast",
-    "css",
-    "dashboard",
-    "design",
-    "figma",
-    "frontend",
-    "html",
-    "layout",
-    "mobile",
-    "react",
-    "responsive",
-    "tailwind",
-    "ui",
-    "ux",
-    "vue",
-    "nextjs",
-}
+SYNONYM_GROUPS = [
+    {"db", "database", "sql", "postgres", "postgresql", "mysql", "sqlite"},
+    {"fe", "frontend", "react", "nextjs", "vue", "html", "css", "tailwind"},
+    {"ui", "ux", "design", "figma", "layout", "a11y", "accessibility", "contrast"},
+    {"perf", "performance", "lighthouse", "vitals", "speed", "bundle"},
+    {"sec", "security", "auth", "oauth", "vulnerability", "secret", "secrets"},
+    {"ci", "cicd", "github", "workflow", "actions"},
+    {"py", "python", "ruff", "uv", "pytest", "fastapi"},
+    {"k8s", "kubernetes", "docker", "container"},
+    {"api", "rest", "endpoint", "http", "backend"},
+    {"test", "testing", "playwright", "qa", "e2e", "browser"},
+]
 
-API_KEYWORDS = {
-    "api",
-    "auth",
-    "backend",
-    "endpoint",
-    "express",
-    "fastapi",
-    "http",
-    "json",
-    "node",
-    "postgres",
-    "rest",
-    "sql",
+SYNONYM_MAP: dict[str, set[str]] = {}
+for _group in SYNONYM_GROUPS:
+    for _word in _group:
+        SYNONYM_MAP[_word] = set(_group) - {_word}
+
+CLI_RUNTIME_IDS = {
+    "github-cli": "gh",
+    "ripgrep": "rg",
+    "uv": "uv",
+    "sqlite3-cli": "sqlite3",
+    "gitleaks": "gitleaks",
+    "osv-scanner": "osv-scanner",
+    "shellcheck": "shellcheck",
+    "trivy": "trivy",
+    "hurl": "hurl",
+    "ruff": "ruff",
+    "oxlint": "oxlint",
+    "biome": "biome",
 }
 
 
-def tokenize(text: str) -> list[str]:
+def light_stem(word: str) -> str:
+    if len(word) <= 3:
+        return word
+    for suffix in ("ation", "izing", "ising", "ment", "ness", "ing", "ies", "ed", "es", "ly", "s"):
+        if word.endswith(suffix) and len(word) - len(suffix) >= 3:
+            if suffix == "ies":
+                return word[:-3] + "y"
+            return word[: -len(suffix)]
+    return word
+
+
+def tokenize_text(text: str, *, expand_synonyms: bool = False) -> list[str]:
     raw = re.findall(r"[a-z0-9][a-z0-9_+-]*", text.lower())
-    tokens: list[str] = []
+    base_tokens: list[str] = []
     seen: set[str] = set()
     for tok in raw:
-        if len(tok) < 2 or tok in STOP_WORDS or tok in seen:
-            continue
-        seen.add(tok)
-        tokens.append(tok)
-    if "a11y" in seen and "accessibility" not in seen:
-        tokens.append("accessibility")
-    if "accessibility" in seen and "a11y" not in seen:
-        tokens.append("a11y")
-    if "ui" in seen or "ux" in seen:
-        for extra in ("frontend", "design"):
-            if extra not in seen:
-                tokens.append(extra)
-                seen.add(extra)
-    return tokens
+        parts = [tok] + [p for p in re.split(r"[-_+]", tok) if p and p != tok]
+        for part in parts:
+            if len(part) < 2 or part in STOP_WORDS:
+                continue
+            for form in (part, light_stem(part)):
+                if len(form) >= 2 and form not in seen:
+                    seen.add(form)
+                    base_tokens.append(form)
+
+    if not expand_synonyms:
+        return base_tokens
+
+    expanded = list(base_tokens)
+    for tok in base_tokens:
+        for syn in sorted(SYNONYM_MAP.get(tok, ())):
+            for form in (syn, light_stem(syn)):
+                if form not in seen:
+                    seen.add(form)
+                    expanded.append(form)
+    return expanded
 
 
 def load_json_safe(path: pathlib.Path) -> dict[str, Any] | None:
@@ -120,27 +136,78 @@ def load_json_safe(path: pathlib.Path) -> dict[str, Any] | None:
         return None
 
 
-def score_skill(skill: dict[str, Any], tokens: list[str]) -> float:
-    name = str(skill.get("name", "")).lower()
-    desc = str(skill.get("description", "")).lower()
-    source = str(skill.get("source", "")).lower()
-    name_parts = set(re.findall(r"[a-z0-9]+", name))
+def rank_skills(skills: list[dict[str, Any]], query_text: str, top_n: int) -> tuple[list[dict[str, Any]], list[str]]:
+    raw_query = tokenize_text(query_text, expand_synonyms=False)
+    expanded_query = tokenize_text(query_text, expand_synonyms=True)
+    if not expanded_query or not skills:
+        return [], raw_query
 
-    score = 0.0
-    for tok in tokens:
-        if tok in name_parts:
-            score += 4.5
-        elif tok in name:
-            score += 3.0
-        if re.search(rf"\b{re.escape(tok)}\b", desc):
-            score += 2.0
-        elif tok in desc:
-            score += 1.0
+    raw_set = set(raw_query)
+    docs: list[tuple[dict[str, Any], collections.Counter[str], collections.Counter[str], int]] = []
+    df: collections.Counter[str] = collections.Counter()
+    total_desc_len = 0
 
-    # Mild tie-breakers for high-signal user vault / custom skills when scores tie
-    if score > 0 and source in ("vault", "workspace-vault", "workspace-skill", "antigravity-skill"):
-        score += 0.25
-    return score
+    for sk in skills:
+        if not isinstance(sk, dict):
+            continue
+        name = str(sk.get("name", ""))
+        desc = str(sk.get("description", ""))
+        name_toks = tokenize_text(name, expand_synonyms=False)
+        desc_toks = tokenize_text(desc, expand_synonyms=False)
+        name_tf = collections.Counter(name_toks)
+        desc_tf = collections.Counter(desc_toks)
+        total_desc_len += max(len(desc_toks), 1)
+        for term in set(name_toks) | set(desc_toks):
+            df[term] += 1
+        docs.append((sk, name_tf, desc_tf, max(len(desc_toks), 1)))
+
+    n_docs = len(docs)
+    if n_docs == 0:
+        return [], raw_query
+
+    avg_dl = total_desc_len / n_docs
+    k1 = 1.4
+    b = 0.6
+
+    scored: list[tuple[float, dict[str, Any]]] = []
+    for sk, name_tf, desc_tf, dl in docs:
+        score = 0.0
+        for qtok in expanded_query:
+            doc_freq = df.get(qtok, 0)
+            if doc_freq == 0:
+                continue
+            idf = math.log(1.0 + (n_docs - doc_freq + 0.5) / (doc_freq + 0.5))
+            q_weight = 1.0 if qtok in raw_set else 0.45
+
+            ntf = name_tf.get(qtok, 0)
+            if ntf > 0:
+                score += q_weight * 3.5 * idf * (1.0 + 0.25 * (ntf - 1))
+
+            dtf = desc_tf.get(qtok, 0)
+            if dtf > 0:
+                denom = dtf + k1 * (1.0 - b + b * (dl / max(avg_dl, 1.0)))
+                bm25_tf = (dtf * (k1 + 1.0)) / denom
+                score += q_weight * idf * bm25_tf
+
+        source = str(sk.get("source", "")).lower()
+        if score > 0 and source in ("vault", "workspace-vault", "workspace-skill", "antigravity-skill"):
+            score += 0.15
+
+        if score > 0:
+            scored.append((score, sk))
+
+    scored.sort(key=lambda item: (-item[0], str(item[1].get("name", "")).lower()))
+    matched = [
+        {
+            "score": round(sc, 2),
+            "name": sk.get("name", ""),
+            "source": sk.get("source", ""),
+            "description": sk.get("description", ""),
+            "path": sk.get("path", ""),
+        }
+        for sc, sk in scored[: max(1, top_n)]
+    ]
+    return matched, raw_query
 
 
 def fits_machine(tool: dict[str, Any], profile: dict[str, Any] | None) -> tuple[bool, str]:
@@ -160,80 +227,49 @@ def fits_machine(tool: dict[str, Any], profile: dict[str, Any] | None) -> tuple[
 
 def score_tool(tool: dict[str, Any], tokens: list[str], runtimes: set[str]) -> float:
     tid = str(tool.get("id", "")).lower()
-    name = str(tool.get("name", "")).lower()
-    cat = str(tool.get("category", "")).lower()
-    gap = str(tool.get("solvesGap", "")).lower()
-    blob = f"{tid} {name} {cat} {gap}"
+    cli_bin = CLI_RUNTIME_IDS.get(tid)
+    if cli_bin and cli_bin in runtimes:
+        return 0.0
 
-    # Skip recommending CLI already present in runtimes
-    if tid in ("github-cli",) and "gh" in runtimes:
-        return 0.0
-    if tid in ("ripgrep",) and "rg" in runtimes:
-        return 0.0
-    if tid in ("uv",) and "uv" in runtimes:
-        return 0.0
+    name_toks = set(tokenize_text(f"{tid} {tool.get('name', '')}"))
+    tag_toks = set(tokenize_text(" ".join(str(x) for x in (tool.get("tags") or []))))
+    gap_toks = set(tokenize_text(f"{tool.get('category', '')} {tool.get('solvesGap', '')}"))
 
     score = 0.0
     for tok in tokens:
-        if tok in tid or tok in name:
-            score += 3.5
-        elif tok in gap or tok in cat:
-            score += 1.5
-    if any(t in UI_KEYWORDS for t in tokens) and cat in ("ui-ux", "testing-browser", "code-quality"):
-        score += 1.0
-    if any(t in API_KEYWORDS for t in tokens) and cat in ("backend-api", "docs-research"):
-        score += 1.0
-    if score > 0 and any(k in blob for k in tokens):
-        score += 0.5
+        if tok in name_toks:
+            score += 4.0
+        elif tok in tag_toks:
+            score += 2.8
+        elif tok in gap_toks:
+            score += 1.4
     return score
 
 
-def main() -> int:
-    home = pathlib.Path.home()
-    autofind_dir = home / ".autofind"
+def query_all(
+    query_text: str,
+    *,
+    top: int = 15,
+    tools_limit: int = 3,
+    index_path: pathlib.Path | None = None,
+    profile_path: pathlib.Path | None = None,
+    catalog_path: pathlib.Path | None = None,
+) -> dict[str, Any]:
+    autofind_dir = pathlib.Path.home() / ".autofind"
+    idx_path = index_path or (autofind_dir / "local-index.json")
+    prof_path = profile_path or (autofind_dir / "machine-profile.json")
+    cat_path = catalog_path or (autofind_dir / "catalog.json")
 
-    parser = argparse.ArgumentParser(description="Query top matching local/vault skills.")
-    parser.add_argument("query", nargs="+", help="Task description or search keywords.")
-    parser.add_argument("--top", type=int, default=15, help="Max skills to print (default: 15).")
-    parser.add_argument("--tools", type=int, default=3, help="Max catalog tools to print (default: 3).")
-    parser.add_argument("--index", type=pathlib.Path, default=autofind_dir / "local-index.json")
-    parser.add_argument("--profile", type=pathlib.Path, default=autofind_dir / "machine-profile.json")
-    parser.add_argument("--catalog", type=pathlib.Path, default=autofind_dir / "catalog.json")
-    parser.add_argument("--json", action="store_true", help="Emit JSON instead of compact text.")
-    args = parser.parse_args()
+    index_data = load_json_safe(idx_path)
+    profile_data = load_json_safe(prof_path)
+    catalog_data = load_json_safe(cat_path)
 
-    query_text = " ".join(args.query).strip()
-    tokens = tokenize(query_text)
+    raw_skills = index_data.get("skills", []) if index_data and isinstance(index_data.get("skills"), list) else []
+    matched_skills, query_tokens = rank_skills(raw_skills, query_text, top)
 
-    index_data = load_json_safe(args.index)
-    profile_data = load_json_safe(args.profile)
-    catalog_data = load_json_safe(args.catalog)
+    expanded_tokens = tokenize_text(query_text, expand_synonyms=True)
+    runtimes = {str(r).lower() for r in (profile_data or {}).get("runtimes", [])}
 
-    matched_skills: list[dict[str, Any]] = []
-    total_indexed = 0
-    if index_data and isinstance(index_data.get("skills"), list):
-        raw_skills = index_data["skills"]
-        total_indexed = len(raw_skills)
-        scored = []
-        for sk in raw_skills:
-            if not isinstance(sk, dict):
-                continue
-            sc = score_skill(sk, tokens)
-            if sc > 0:
-                scored.append((sc, sk))
-        scored.sort(key=lambda item: (-item[0], str(item[1].get("name", "")).lower()))
-        matched_skills = [
-            {
-                "score": round(sc, 2),
-                "name": sk.get("name", ""),
-                "source": sk.get("source", ""),
-                "description": sk.get("description", ""),
-                "path": sk.get("path", ""),
-            }
-            for sc, sk in scored[: max(1, args.top)]
-        ]
-
-    runtimes = set(str(r).lower() for r in (profile_data or {}).get("runtimes", []))
     matched_tools: list[dict[str, Any]] = []
     if catalog_data and isinstance(catalog_data.get("tools"), list):
         scored_tools = []
@@ -243,7 +279,7 @@ def main() -> int:
             ok, fit_note = fits_machine(tool, profile_data)
             if not ok:
                 continue
-            sc = score_tool(tool, tokens, runtimes)
+            sc = score_tool(tool, expanded_tokens, runtimes)
             if sc > 0:
                 scored_tools.append((sc, fit_note, tool))
         scored_tools.sort(key=lambda item: (-item[0], str(item[2].get("name", "")).lower()))
@@ -252,48 +288,71 @@ def main() -> int:
                 "id": t.get("id", ""),
                 "name": t.get("name", ""),
                 "kind": t.get("kind", ""),
+                "score": round(sc, 2),
                 "approxSizeMB": t.get("approxSizeMB"),
                 "minRamGB": t.get("minRamGB"),
                 "fitNote": fit_note,
                 "installHint": t.get("installHint", ""),
                 "solvesGap": t.get("solvesGap", ""),
             }
-            for _, fit_note, t in scored_tools[: max(0, args.tools)]
+            for sc, fit_note, t in scored_tools[: max(0, tools_limit)]
         ]
 
+    return {
+        "query": query_text,
+        "tokens": query_tokens,
+        "indexPresent": index_data is not None,
+        "totalIndexed": len(raw_skills),
+        "profile": profile_data,
+        "skills": matched_skills,
+        "catalogCandidates": matched_tools,
+    }
+
+
+def main() -> int:
+    autofind_dir = pathlib.Path.home() / ".autofind"
+    parser = argparse.ArgumentParser(description="BM25 + synonym matcher for local/vault skills.")
+    parser.add_argument("query", nargs="+", help="Task description or search keywords.")
+    parser.add_argument("--top", type=int, default=15, help="Max skills to print (default: 15).")
+    parser.add_argument("--tools", type=int, default=3, help="Max catalog tools to print (default: 3).")
+    parser.add_argument("--index", type=pathlib.Path, default=autofind_dir / "local-index.json")
+    parser.add_argument("--profile", type=pathlib.Path, default=autofind_dir / "machine-profile.json")
+    parser.add_argument("--catalog", type=pathlib.Path, default=autofind_dir / "catalog.json")
+    parser.add_argument("--json", action="store_true", help="Emit JSON instead of compact text.")
+    args = parser.parse_args()
+
+    result = query_all(
+        " ".join(args.query).strip(),
+        top=args.top,
+        tools_limit=args.tools,
+        index_path=args.index,
+        profile_path=args.profile,
+        catalog_path=args.catalog,
+    )
+
     if args.json:
-        print(
-            json.dumps(
-                {
-                    "query": query_text,
-                    "tokens": tokens,
-                    "totalIndexed": total_indexed,
-                    "profile": profile_data,
-                    "skills": matched_skills,
-                    "catalogCandidates": matched_tools,
-                },
-                indent=2,
-            )
-        )
+        print(json.dumps(result, indent=2))
         return 0
 
-    print(f"QUERY_TOKENS: {', '.join(tokens) if tokens else '(none)'}")
-    if index_data is None:
+    print(f"QUERY_TOKENS: {', '.join(result['tokens']) if result['tokens'] else '(none)'}")
+    if not result["indexPresent"]:
         print("INDEX_MISSING: Run `python ~/.autofind/scripts/build_index.py` first.")
     else:
-        print(f"INDEXED_SKILLS: {total_indexed} | TOP_MATCHES ({len(matched_skills)}):")
-        for item in matched_skills:
+        skills = result["skills"]
+        print(f"INDEXED_SKILLS: {result['totalIndexed']} | TOP_MATCHES ({len(skills)}):")
+        for item in skills:
             print(f"- {item['name']} [{item['source']}] (score={item['score']}): {item['description']} -> {item['path']}")
 
-    if profile_data:
+    prof = result["profile"]
+    if prof:
         print(
-            f"MACHINE: {profile_data.get('os')}/{profile_data.get('arch')} | "
-            f"RAM={profile_data.get('ramGB')}GB | FreeDisk={profile_data.get('freeDiskGB')}GB | "
-            f"Runtimes={','.join(profile_data.get('runtimes', []))}"
+            f"MACHINE: {prof.get('os')}/{prof.get('arch')} | "
+            f"RAM={prof.get('ramGB')}GB | FreeDisk={prof.get('freeDiskGB')}GB | "
+            f"Runtimes={','.join(prof.get('runtimes', []))}"
         )
-    if matched_tools:
-        print(f"FREE_UPGRADE_CANDIDATES ({len(matched_tools)}):")
-        for t in matched_tools:
+    if result["catalogCandidates"]:
+        print(f"FREE_UPGRADE_CANDIDATES ({len(result['catalogCandidates'])}):")
+        for t in result["catalogCandidates"]:
             print(
                 f"- {t['name']} ({t['kind']}, ~{t['approxSizeMB']}MB, {t['fitNote']}): "
                 f"{t['solvesGap']} | cmd: {t['installHint']}"

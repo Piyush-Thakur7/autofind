@@ -19,8 +19,8 @@ Execute tasks cleanly across **Antigravity, Claude Code, and Codex** with zero w
 Before editing files, installing tools, or reading bulky skill files:
 
 1. **Read Compact Local Metadata Only (Never bulk-read `SKILL.md` files or huge JSON dumps):**
-   - Run `python ~/.autofind/scripts/query_index.py "<task summary>"` (if Python and `~/.autofind/scripts/query_index.py` exist) to fetch ONLY the top 15 matching local/vault skills + spec-safe free tool candidates in ~1–4 KB of output.
-   - If `query_index.py` is unavailable, filter `~/.autofind/local-index.json` by keyword (never dump the entire index file into context).
+   - Run `python ~/.autofind/scripts/autofind_cli.py query "<task summary>"` (or `query_index.py "<task summary>"`) if Python is available to fetch ONLY the top 15 BM25-ranked local/vault skills + spec-safe free tool candidates in a few KB of output.
+   - If Python is unavailable, filter `~/.autofind/local-index.json` by keyword (never dump the entire index file into context).
    - Check current session `<skills>`, `<mcp_servers>`, `<subagents>`, installed plugins, and slash/workflow modes actually available right now. Do not invent tools that are not present.
    - Check `~/.autofind/machine-profile.json` and `~/.autofind/catalog.json` (or repo `./catalog.json`) if not already summarized by `query_index.py`.
 
