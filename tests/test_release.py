@@ -354,15 +354,31 @@ class ReleaseTests(unittest.TestCase):
             self.skipTest("powershell.exe unavailable")
         empty_bin = self.home / "empty_bin"
         empty_bin.mkdir()
+        sys_root = os.environ.get("SystemRoot", r"C:\Windows")
         clean_env = {
             "HOME": str(self.home),
             "USERPROFILE": str(self.home),
-            "SystemRoot": os.environ.get("SystemRoot", r"C:\Windows"),
-            "PATH": str(empty_bin),
+            "SystemRoot": sys_root,
+            "WINDIR": sys_root,
+            "SystemDrive": os.environ.get("SystemDrive", "C:"),
+            "COMSPEC": os.environ.get("COMSPEC", rf"{sys_root}\System32\cmd.exe"),
+            "PATHEXT": os.environ.get("PATHEXT", ".COM;.EXE;.BAT;.CMD"),
+            "TEMP": str(self.home),
+            "TMP": str(self.home),
+            "LOCALAPPDATA": str(empty_bin),
+            "APPDATA": str(empty_bin),
+            "PATH": os.pathsep.join(
+                [
+                    str(empty_bin),
+                    rf"{sys_root}\System32",
+                    rf"{sys_root}\System32\WindowsPowerShell\v1.0",
+                ]
+            ),
         }
         r = subprocess.run(
-            [ps, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "install.ps1"), "-DryRun"],
+            [ps, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "install.ps1"), "-DryRun"],
             env=clean_env,
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             cwd=self.home,
             timeout=30,
