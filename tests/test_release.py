@@ -355,26 +355,18 @@ class ReleaseTests(unittest.TestCase):
         empty_bin = self.home / "empty_bin"
         empty_bin.mkdir()
         sys_root = os.environ.get("SystemRoot", r"C:\Windows")
-        clean_env = {
-            "HOME": str(self.home),
-            "USERPROFILE": str(self.home),
-            "SystemRoot": sys_root,
-            "WINDIR": sys_root,
-            "SystemDrive": os.environ.get("SystemDrive", "C:"),
-            "COMSPEC": os.environ.get("COMSPEC", rf"{sys_root}\System32\cmd.exe"),
-            "PATHEXT": os.environ.get("PATHEXT", ".COM;.EXE;.BAT;.CMD"),
-            "TEMP": str(self.home),
-            "TMP": str(self.home),
-            "LOCALAPPDATA": str(empty_bin),
-            "APPDATA": str(empty_bin),
-            "PATH": os.pathsep.join(
-                [
-                    str(empty_bin),
-                    rf"{sys_root}\System32",
-                    rf"{sys_root}\System32\WindowsPowerShell\v1.0",
-                ]
-            ),
-        }
+        clean_env = dict(os.environ)
+        for py_var in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV", "CONDA_PREFIX"):
+            clean_env.pop(py_var, None)
+        clean_env["HOME"] = str(self.home)
+        clean_env["USERPROFILE"] = str(self.home)
+        clean_env["PATH"] = os.pathsep.join(
+            [
+                str(empty_bin),
+                rf"{sys_root}\System32",
+                rf"{sys_root}\System32\WindowsPowerShell\v1.0",
+            ]
+        )
         r = subprocess.run(
             [ps, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "install.ps1"), "-DryRun"],
             env=clean_env,
