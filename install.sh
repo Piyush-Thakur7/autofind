@@ -60,8 +60,11 @@ else
   echo "Warning: python3/python not found; skipped machine profile & skill index." >&2
 fi
 
+echo "◈ autofind v1.3.0 — Discover smarter. Execute better."
 if [ -z "$installed" ]; then
-  echo "Installed autofind core files to $AUTOFIND_HOME (no ~/.gemini/config, ~/.claude, or ~/.codex directory detected)."
+  echo "Installed core files to $AUTOFIND_HOME (no ~/.gemini/config, ~/.claude, ~/.codex, or ~/.agents detected)."
 else
-  echo "Installed autofind globally for:$installed"
+  echo "Installed globally for:$installed"
+  echo "Run \`python3 ~/.autofind/scripts/autofind_cli.py doctor\` to verify."
 fi
+echo "Built by Piyush Singh (@Piyush-Thakur7)"

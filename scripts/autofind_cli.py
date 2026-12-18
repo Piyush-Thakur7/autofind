@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
 Unified CLI for autofind:
+  autofind_cli.py --version
   autofind_cli.py query <task> [--top 15] [--tools 3] [--workspace <dir>] [--all-workspaces] [--json]
   autofind_cli.py index [--workspace <dir>] [--remove-workspace <dir>] [--no-home]
   autofind_cli.py remove-workspace <dir>
@@ -22,6 +23,21 @@ import subprocess
 import sys
 
 SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+from runtime_specs import (  # noqa: E402
+    APP_NAME,
+    APP_SYMBOL,
+    CREATOR,
+    GITHUB_HANDLE,
+    TAGLINE,
+    VERSION,
+    configure_stdio,
+    format_version_banner,
+    get_palette,
+)
+
 VALID_SKILL_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{1,48}$")
 
 
@@ -35,6 +51,7 @@ def run_script(script_name: str, extra_args: list[str]) -> int:
 
 
 def cmd_doctor(home_dir: pathlib.Path, autofind_dir: pathlib.Path) -> int:
+    pal = get_palette(sys.stdout)
     integrations = [
         (
             "Antigravity Skill",
@@ -62,13 +79,17 @@ def cmd_doctor(home_dir: pathlib.Path, autofind_dir: pathlib.Path) -> int:
         ),
     ]
 
-    print("AUTOFIND DOCTOR")
+    print(f"{pal.brand(f'{APP_SYMBOL} {APP_NAME}')} {pal.dim(f'v{VERSION}')} {pal.dim('—')} {TAGLINE}")
+    print(pal.dim("Integrations"))
+
     installed_any = False
     for label, path in integrations:
         exists = path.exists()
         installed_any = installed_any or exists
-        print(f"  [{'OK' if exists else '--'}] {label}: {path}")
+        badge = pal.ok("[OK]") if exists else pal.dim("[--]")
+        print(f"  {badge} {label:<26} {pal.dim(str(path))}")
 
+    print(pal.dim("Environment & Index"))
     healthy = installed_any
     index_path = autofind_dir / "local-index.json"
     if index_path.exists():
@@ -84,22 +105,22 @@ def cmd_doctor(home_dir: pathlib.Path, autofind_dir: pathlib.Path) -> int:
                     broken.append((str(s.get("name", "<unknown>")), p_str))
             workspaces = data.get("workspaces", [])
             indexed_at = data.get("indexedAt", "unknown")
-            status = "WARN" if broken else "OK"
+            badge = pal.warn("[WARN]") if broken else pal.ok("[OK]")
             print(
-                f"  [{status}] Skill Index: {len(skills)} skills (indexedAt={indexed_at}, "
-                f"workspaces={len(workspaces)}, brokenPaths={len(broken)})"
+                f"  {badge} {'Skill Index':<26} {len(skills)} skills "
+                f"(indexedAt={indexed_at}, workspaces={len(workspaces)}, brokenPaths={len(broken)})"
             )
             if broken:
                 for bname, bpath in broken[:5]:
-                    print(f"       missing: {bname} -> {bpath}")
+                    print(f"       {pal.warn('missing:')} {bname} -> {bpath}")
                 if len(broken) > 5:
                     print(f"       ... and {len(broken) - 5} more missing paths.")
                 print("       Fix: run `python ~/.autofind/scripts/autofind_cli.py index` to prune deleted paths.")
         except Exception as exc:
-            print(f"  [ERR] Corrupt local-index.json: {exc}")
+            print(f"  {pal.err('[ERR]')} {'Skill Index':<26} Corrupt local-index.json: {exc}")
             healthy = False
     else:
-        print(f"  [ERR] Missing skill index: {index_path}")
+        print(f"  {pal.err('[ERR]')} {'Skill Index':<26} Missing: {index_path}")
         healthy = False
 
     ws_file = autofind_dir / "workspaces.json"
@@ -109,40 +130,42 @@ def cmd_doctor(home_dir: pathlib.Path, autofind_dir: pathlib.Path) -> int:
             ws_list = ws_data.get("workspaces", []) if isinstance(ws_data, dict) else []
             stale = [str(w) for w in ws_list if not pathlib.Path(str(w)).exists()]
             if stale:
-                print(f"  [WARN] Stale Workspaces ({len(stale)}): {', '.join(stale[:3])}")
+                print(f"  {pal.warn('[WARN]')} {'Stale Workspaces':<26} {len(stale)} ({', '.join(stale[:3])})")
                 print("       Fix: run `python ~/.autofind/scripts/autofind_cli.py index` to prune stale workspaces.")
         except Exception as exc:
-            print(f"  [WARN] Unreadable workspaces.json: {exc}")
+            print(f"  {pal.warn('[WARN]')} {'Workspaces':<26} Unreadable workspaces.json: {exc}")
 
     profile_path = autofind_dir / "machine-profile.json"
     if profile_path.exists():
         try:
             prof = json.loads(profile_path.read_text(encoding="utf-8"))
             print(
-                f"  [OK] Machine Profile: {prof.get('os')}/{prof.get('arch')} | "
-                f"RAM={prof.get('ramGB')}GB | FreeDisk={prof.get('freeDiskGB')}GB | "
-                f"Runtimes={len(prof.get('runtimes', []))}"
+                f"  {pal.ok('[OK]')} {'Machine Profile':<26} {prof.get('os')}/{prof.get('arch')} · "
+                f"RAM {prof.get('ramGB')} GB · Free {prof.get('freeDiskGB')} GB · "
+                f"Runtimes {len(prof.get('runtimes', []))}"
             )
         except Exception as exc:
-            print(f"  [ERR] Corrupt machine-profile.json: {exc}")
+            print(f"  {pal.err('[ERR]')} {'Machine Profile':<26} Corrupt machine-profile.json: {exc}")
             healthy = False
     else:
-        print(f"  [WARN] Missing machine-profile.json: {profile_path}")
+        print(f"  {pal.warn('[WARN]')} {'Machine Profile':<26} Missing: {profile_path}")
 
     catalog_path = autofind_dir / "catalog.json"
     if catalog_path.exists():
         try:
             cat = json.loads(catalog_path.read_text(encoding="utf-8"))
-            print(f"  [OK] Tool Catalog: {len(cat.get('tools', []))} free entries")
+            print(f"  {pal.ok('[OK]')} {'Tool Catalog':<26} {len(cat.get('tools', []))} free entries")
         except Exception as exc:
-            print(f"  [ERR] Corrupt catalog.json: {exc}")
+            print(f"  {pal.err('[ERR]')} {'Tool Catalog':<26} Corrupt catalog.json: {exc}")
             healthy = False
     else:
-        print(f"  [ERR] Missing catalog.json: {catalog_path}")
+        print(f"  {pal.err('[ERR]')} {'Tool Catalog':<26} Missing: {catalog_path}")
         healthy = False
 
+    print(pal.dim(f"Built by {CREATOR} ({GITHUB_HANDLE})"))
+
     if not installed_any:
-        print("  [ERR] No global agent integration installed. Run install.ps1 or install.sh.")
+        print(f"  {pal.err('[ERR]')} No global agent integration installed. Run install.ps1 or install.sh.")
         return 1
     return 0 if healthy else 1
 
@@ -221,8 +244,13 @@ def cmd_verify(repo_dir: pathlib.Path | None) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(prog="autofind", description="Unified CLI for autofind.")
-    sub = parser.add_subparsers(dest="command", required=True)
+    configure_stdio()
+    parser = argparse.ArgumentParser(
+        prog="autofind",
+        description=f"{APP_SYMBOL} {APP_NAME} v{VERSION} — {TAGLINE}",
+    )
+    parser.add_argument("--version", action="store_true", help="Print version and creator attribution.")
+    sub = parser.add_subparsers(dest="command")
 
     p_query = sub.add_parser("query", help="Search indexed skills and free catalog tools.")
     p_query.add_argument("query", nargs="+")
@@ -262,7 +290,17 @@ def main() -> int:
     p_verify = sub.add_parser("verify", help="Run offline verification suite (requires repo checkout).")
     p_verify.add_argument("--repo", type=pathlib.Path, default=None, help="Path to autofind repository checkout.")
 
+    sub.add_parser("version", help="Print version and creator attribution.")
+
     args = parser.parse_args()
+    if args.version or args.command == "version":
+        print(format_version_banner(get_palette(sys.stdout)))
+        return 0
+
+    if not args.command:
+        parser.print_help()
+        return 0
+
     if args.command == "query":
         extra = [*args.query, "--top", str(args.top), "--tools", str(args.tools)]
         if args.workspace:

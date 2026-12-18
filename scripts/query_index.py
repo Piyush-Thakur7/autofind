@@ -21,7 +21,14 @@ SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from runtime_specs import CLI_RUNTIME_IDS  # noqa: E402
+from runtime_specs import (  # noqa: E402
+    APP_NAME,
+    APP_SYMBOL,
+    CLI_RUNTIME_IDS,
+    VERSION,
+    configure_stdio,
+    get_palette,
+)
 
 STOP_WORDS = {
     "a",
@@ -486,6 +493,7 @@ def query_all(
 
 
 def main() -> int:
+    configure_stdio()
     autofind_dir = pathlib.Path.home() / ".autofind"
     parser = argparse.ArgumentParser(description="BM25 + synonym matcher for local/vault skills.")
     parser.add_argument("query", nargs="+", help="Task description or search keywords.")
@@ -514,28 +522,32 @@ def main() -> int:
         print(json.dumps(result, indent=2))
         return 0
 
-    print(f"QUERY_TOKENS: {', '.join(result['tokens']) if result['tokens'] else '(none)'}")
+    pal = get_palette(sys.stdout)
+    print(f"{pal.brand(f'{APP_SYMBOL} {APP_NAME}')} {pal.dim(f'v{VERSION}')} {pal.dim('·')} query")
+    print(f"{pal.dim('Tokens:')} {', '.join(result['tokens']) if result['tokens'] else '(none)'}")
     if not result["indexPresent"]:
-        print("INDEX_MISSING: Run `python ~/.autofind/scripts/build_index.py` first.")
+        print(pal.warn("Index missing: Run `python ~/.autofind/scripts/build_index.py` first."))
     else:
         skills = result["skills"]
-        print(f"INDEXED_SKILLS: {result['totalIndexed']} | TOP_MATCHES ({len(skills)}):")
+        print(f"{pal.bold('Indexed:')} {result['totalIndexed']} | {pal.bold('Matches:')} {len(skills)}")
         for item in skills:
-            print(f"- {item['name']} [{item['source']}] (score={item['score']}): {item['description']} -> {item['path']}")
+            score_tag = pal.accent(f"[{item['score']}]")
+            src_tag = pal.dim(f"({item['source']})")
+            print(f"  - {pal.bold(item['name'])} {src_tag} {score_tag}: {item['description']} -> {item['path']}")
 
     prof = result["profile"]
     if prof:
         print(
-            f"MACHINE: {prof.get('os')}/{prof.get('arch')} | "
-            f"RAM={prof.get('ramGB')}GB | FreeDisk={prof.get('freeDiskGB')}GB | "
-            f"Runtimes={','.join(prof.get('runtimes', []))}"
+            f"{pal.dim('Machine:')} {prof.get('os')}/{prof.get('arch')} · "
+            f"RAM {prof.get('ramGB')} GB · Free {prof.get('freeDiskGB')} GB · "
+            f"Runtimes {','.join(prof.get('runtimes', []))}"
         )
     if result["catalogCandidates"]:
-        print(f"FREE_UPGRADE_CANDIDATES ({len(result['catalogCandidates'])}):")
+        print(f"{pal.bold('Free upgrades')} ({len(result['catalogCandidates'])}):")
         for t in result["catalogCandidates"]:
             print(
-                f"- {t['name']} ({t['kind']}, ~{t['approxSizeMB']}MB, {t['fitNote']}): "
-                f"{t['solvesGap']} | cmd: {t['installHint']}"
+                f"  - {pal.bold(t['name'])} ({t['kind']}, ~{t['approxSizeMB']}MB, {t['fitNote']}): "
+                f"{t['solvesGap']} | {pal.accent(t['installHint'])}"
             )
     return 0
 

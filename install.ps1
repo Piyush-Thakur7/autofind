@@ -1,4 +1,4 @@
-param(
+﻿param(
   [switch]$ForceAntigravity,
   [switch]$ForceClaude,
   [switch]$ForceCodex
@@ -91,7 +91,12 @@ if ($PythonExe) {
 }
 
 if ($Installed.Count -eq 0) {
-  Write-Host 'Installed autofind core files to ~/.autofind/. No agent home folder detected (~/.gemini/config, ~/.claude, ~/.codex); pass -ForceAntigravity, -ForceClaude, or -ForceCodex if needed.'
+  Write-Host '◈ autofind v1.3.0 — Discover smarter. Execute better.'
+  Write-Host 'Installed core files to ~/.autofind/ (no ~/.gemini/config, ~/.claude, ~/.codex, or ~/.agents detected; pass -ForceAntigravity, -ForceClaude, or -ForceCodex).'
+  Write-Host 'Built by Piyush Singh (@Piyush-Thakur7)'
 } else {
-  Write-Host ('Installed autofind globally for: ' + ($Installed -join ', '))
+  Write-Host '◈ autofind v1.3.0 — Discover smarter. Execute better.'
+  Write-Host ('Installed globally for: ' + ($Installed -join ', '))
+  Write-Host 'Run `python "$env:USERPROFILE\.autofind\scripts\autofind_cli.py" doctor` to verify.'
+  Write-Host 'Built by Piyush Singh (@Piyush-Thakur7)'
 }

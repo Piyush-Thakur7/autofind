@@ -2,6 +2,14 @@
 
 All notable changes to `autofind` are documented in this file.
 
+## [1.3.0] - 2026-12-18
+
+### Changed
+- **Native Markdown Chat Presentation (`.agents/skills/autofind/SKILL.md`, `.claude/skills/autofind/SKILL.md`, triggers):** Removed the monotonous fenced `text` audit block in favor of Linear/Raycast-inspired native Markdown with grouped purpose bullets optimized for narrow `350–500px` panels (no wide tables, no raw CLI dumps).
+- **Progressive `details` Command (`SKILL.md`):** Added `details` to Phase 2 (`yes | yes + install | edit | details`) to reveal full skill names, exact sources, selection rationale, hardware profile, and verification steps on demand without bloating the default summary.
+- **Product Identity & Subtle Attribution (`scripts/runtime_specs.py`, `autofind_cli.py`, installers, `README.md`):** Added `◈ autofind` identity, `"Discover smarter. Execute better."` tagline, `--version` / `version` CLI support, and subtle credit (`Built by Piyush Singh (@Piyush-Thakur7)`).
+- **ANSI / `NO_COLOR` Terminal Experience (`scripts/runtime_specs.py`, `autofind_cli.py`, `query_index.py`):** Added stdlib ANSI violet/cyan styling for interactive TTYs with clean `NO_COLOR` and non-TTY plain-text fallback while preserving clean JSON output on `query --json`.
+
 ## [1.2.1] - 2026-12-18
 
 ### Fixed

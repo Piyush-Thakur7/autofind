@@ -1,3 +1,3 @@
 # CLAUDE.md
 
-Whenever `/autofind` appears in a user prompt, immediately read `.claude/skills/autofind/SKILL.md` (or `~/.claude/skills/autofind/SKILL.md`), execute Phase 1 (Read-Only Audit), display the compact Audit Card, and wait at Phase 2 for explicit user confirmation before making any edits or running installs.
+Whenever `/autofind` appears in a user prompt, immediately read `.claude/skills/autofind/SKILL.md` (or `~/.claude/skills/autofind/SKILL.md`), execute Phase 1 (Read-Only Audit), render the compact native Markdown `◈ autofind` summary without dumping raw CLI output or wrapping in a code fence, and wait at Phase 2 (`yes | yes + install | edit | details`) before mutating files or running installs.

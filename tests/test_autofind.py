@@ -543,6 +543,68 @@ class AutofindTests(unittest.TestCase):
                 subprocess.run([bash, str(ROOT / "uninstall.sh"), "--remove-vault"], env=env, check=True, capture_output=True)
                 self.assertFalse((fake_home / ".autofind").exists())
 
+    def test_v13_cli_version_ansi_no_color_and_json(self) -> None:
+        env_no_color = dict(os.environ)
+        env_no_color["NO_COLOR"] = "1"
+
+        ver = subprocess.run(
+            [sys.executable, str(SCRIPTS / "autofind_cli.py"), "--version"],
+            env=env_no_color,
+            check=True,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+        self.assertIn("◈ autofind", ver.stdout)
+        self.assertIn(runtime_specs.VERSION, ver.stdout)
+        self.assertIn("Piyush Singh", ver.stdout)
+        self.assertIn("@Piyush-Thakur7", ver.stdout)
+        self.assertIn("Discover smarter. Execute better.", ver.stdout)
+        self.assertNotIn("\x1b[", ver.stdout)
+
+        # Ensure query --json remains clean valid JSON even without NO_COLOR
+        with tempfile.TemporaryDirectory() as tmp:
+            idx = pathlib.Path(tmp) / "idx.json"
+            idx.write_text(
+                json.dumps(
+                    {
+                        "schemaVersion": 1,
+                        "count": 1,
+                        "skills": [
+                            {
+                                "name": "postgres-tuning",
+                                "source": "vault",
+                                "description": "Optimize Postgres indexes and queries.",
+                                "path": "/tmp/pg/SKILL.md",
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            q_json = subprocess.run(
+                [sys.executable, str(SCRIPTS / "query_index.py"), "postgres", "--index", str(idx), "--json"],
+                check=True,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+            )
+            self.assertNotIn("\x1b[", q_json.stdout)
+            parsed = json.loads(q_json.stdout)
+            self.assertEqual(parsed["skills"][0]["name"], "postgres-tuning")
+
+    def test_v13_skill_presentation_contract(self) -> None:
+        skill_text = (ROOT / ".agents" / "skills" / "autofind" / "SKILL.md").read_text(encoding="utf-8")
+        claude_text = (ROOT / ".claude" / "skills" / "autofind" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertEqual(skill_text, claude_text)
+        self.assertIn("### ◈ autofind", skill_text)
+        self.assertIn("details", skill_text)
+        self.assertIn("**`yes`** · **`yes + install`** · **`edit`** · **`details`**", skill_text)
+        self.assertNotIn("```text", skill_text)
+        # Ensure no wide Markdown table pipes inside the audit structure section
+        audit_section = skill_text.split("### ◈ autofind")[1].split("## Phase 2")[0]
+        self.assertNotIn("\n|", audit_section)
+
 
 if __name__ == "__main__":
     unittest.main()
