@@ -2,7 +2,7 @@
 """
 Unified CLI for autofind:
   autofind_cli.py --version
-  autofind_cli.py query <task> [--top 15] [--tools 3] [--workspace <dir>] [--all-workspaces] [--json]
+  autofind_cli.py query <task> [--eco|--deep] [--stats] [--workspace <dir>] [--all-workspaces] [--json]
   autofind_cli.py index [--workspace <dir>] [--remove-workspace <dir>] [--no-home]
   autofind_cli.py remove-workspace <dir>
   autofind_cli.py profile
@@ -26,7 +26,10 @@ SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+import query_index
+import discovery
 from runtime_specs import (  # noqa: E402
+    check_path,
     APP_NAME,
     APP_SYMBOL,
     CREATOR,
@@ -46,7 +49,7 @@ def run_script(script_name: str, extra_args: list[str]) -> int:
     if not target.exists():
         print(f"Error: {target} not found.", file=sys.stderr)
         return 1
-    proc = subprocess.run([sys.executable, str(target), *extra_args])
+    proc = subprocess.run([sys.executable, "-I", "-B", str(target), *extra_args])
     return proc.returncode
 
 
@@ -90,7 +93,7 @@ def cmd_doctor(home_dir: pathlib.Path, autofind_dir: pathlib.Path) -> int:
         print(f"  {badge} {label:<26} {pal.dim(str(path))}")
 
     print(pal.dim("Environment & Index"))
-    healthy = installed_any
+    healthy = True
     index_path = autofind_dir / "local-index.json"
     if index_path.exists():
         try:
@@ -112,7 +115,7 @@ def cmd_doctor(home_dir: pathlib.Path, autofind_dir: pathlib.Path) -> int:
             )
             if broken:
                 for bname, bpath in broken[:5]:
-                    print(f"       {pal.warn('missing:')} {bname} -> {bpath}")
+                    print(f"       {pal.warn('missing:')} {discovery.plain(bname)} -> {discovery.plain(bpath, 2048)}")
                 if len(broken) > 5:
                     print(f"       ... and {len(broken) - 5} more missing paths.")
                 print("       Fix: run `python ~/.autofind/scripts/autofind_cli.py index` to prune deleted paths.")
@@ -165,8 +168,7 @@ def cmd_doctor(home_dir: pathlib.Path, autofind_dir: pathlib.Path) -> int:
     print(pal.dim(f"Built by {CREATOR} ({GITHUB_HANDLE})"))
 
     if not installed_any:
-        print(f"  {pal.err('[ERR]')} No global agent integration installed. Run install.ps1 or install.sh.")
-        return 1
+        print("  [WARN] CLI only. Use install --agent to enable an integration.")
     return 0 if healthy else 1
 
 
@@ -177,13 +179,19 @@ def cmd_add_vault(
     *,
     no_home: bool = False,
 ) -> int:
-    if not VALID_SKILL_NAME.match(name):
+    if (not VALID_SKILL_NAME.fullmatch(name) or len(description) > 1024
+            or re.fullmatch(r"con|prn|nul|aux|com[1-9]|lpt[1-9]", name)):
         print(
             "Error: skill name must match ^[a-z0-9][a-z0-9-]{1,48}$ (lowercase letters, digits, hyphens only).",
             file=sys.stderr,
         )
         return 1
 
+    try:
+        check_path(autofind_dir / "vault" / name / "SKILL.md")
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
     vault_dir = (autofind_dir / "vault").resolve()
     skill_dir = (vault_dir / name).resolve()
     try:
@@ -200,13 +208,13 @@ def cmd_add_vault(
     skill_dir.mkdir(parents=True, exist_ok=True)
     clean_desc = re.sub(r"\s+", " ", description).strip() or f"Custom workflow for {name}."
     title = name.replace("-", " ").title()
-    skill_file.write_text(
-        f"---\nname: {name}\ndescription: >-\n  {clean_desc}\n---\n\n# {title}\n\n"
-        "## Steps\n\n1. Inspect relevant workspace files first.\n"
-        "2. Apply concise, verified edits.\n"
-        "3. Run tests or build checks before reporting completion.\n",
-        encoding="utf-8",
-    )
+    with skill_file.open("x", encoding="utf-8") as handle:
+        handle.write(
+            f"---\nname: {name}\ndescription: >-\n  {clean_desc}\n---\n\n# {title}\n\n"
+            "## Steps\n\n1. Inspect relevant workspace files first.\n"
+            "2. Apply concise, verified edits.\n"
+            "3. Run tests or build checks before reporting completion.\n"
+        )
     print(f"Created vault skill -> {skill_file}")
 
     index_args = ["--vault-dir", str(vault_dir), "--out", str(autofind_dir / "local-index.json")]
@@ -228,7 +236,7 @@ def cmd_verify(repo_dir: pathlib.Path | None) -> int:
         candidates.append(resolved / "scripts" / "verify.py")
     else:
         candidates.append(SCRIPTS_DIR / "verify.py")
-        candidates.append(pathlib.Path.cwd() / "scripts" / "verify.py")
+
 
     for target in candidates:
         if target.exists() and target.is_file():
@@ -237,7 +245,7 @@ def cmd_verify(repo_dir: pathlib.Path | None) -> int:
 
     print(
         "Error: scripts/verify.py not found here. `verify` requires an autofind repository checkout "
-        "(pass `--repo <path-to-autofind-repo>` or run inside the cloned repo).",
+        "(pass `--repo <path-to-autofind-repo>` use only a trusted checkout).",
         file=sys.stderr,
     )
     return 1
@@ -253,14 +261,19 @@ def main() -> int:
     sub = parser.add_subparsers(dest="command")
 
     p_query = sub.add_parser("query", help="Search indexed skills and free catalog tools.")
-    p_query.add_argument("query", nargs="+")
-    p_query.add_argument("--top", type=int, default=15)
-    p_query.add_argument("--tools", type=int, default=3)
-    p_query.add_argument("--workspace", default=None)
-    p_query.add_argument("--all-workspaces", action="store_true")
-    p_query.add_argument("--json", action="store_true")
+    query_index.add_query_options(p_query)
+
+    resolve = sub.add_parser("resolve", help="Locate one approved name and source under known roots")
+    resolve.add_argument("name")
+    resolve.add_argument("--source", required=True)
+    sub.add_parser("demo", help="Try a read-only example with built-in sample records")
+    for k, text in (("install", "Set up a per-user installation from this distribution"),
+                    ("uninstall", "Remove managed files from this distribution")):
+        if (SCRIPTS_DIR / "setup_local.py").is_file():
+            sub.add_parser(k,help=text)
 
     p_index = sub.add_parser("index", help="Rebuild local-index.json.")
+    p_index.add_argument("--no-cache", action="store_true")
     p_index.add_argument("--workspace", default=None)
     p_index.add_argument("--remove-workspace", default=None)
     p_index.add_argument("--vault-dir", default=None)
@@ -301,18 +314,30 @@ def main() -> int:
         parser.print_help()
         return 0
 
+    if args.command == "resolve":
+        from build_index import resolve_approved
+        print(resolve_approved(args.name, args.source))
+        return 0
+    if args.command == "demo":
+        skills = [{"name": key, "description": desc, "source": "demo"}
+                  for key, desc in [("react-rendering", "Reduce React bundles"),
+                                    ("a11y-review", "Check contrast and accessibility"),
+                                    ("data-migration", "Migrate SQL data")]]
+        task = "React accessibility contrast"
+        ranked, _ = query_index.rank_skills(skills, task, 3)
+        print("Offline sample · " + task)
+        print(discovery.summary({"skills":ranked,"catalogCandidates":[], "indexPresent":True},
+                                "balanced"),end="")
+        return 0
+    if args.command in ("install", "uninstall"):
+        import setup_local
+        setup_local.main()
+        return 0
     if args.command == "query":
-        extra = [*args.query, "--top", str(args.top), "--tools", str(args.tools)]
-        if args.workspace:
-            extra.extend(["--workspace", args.workspace])
-        if args.all_workspaces:
-            extra.append("--all-workspaces")
-        if args.json:
-            extra.append("--json")
-        return run_script("query_index.py", extra)
+        return query_index.run_query(args, parser)
 
     if args.command == "index":
-        extra = []
+        extra = ["--no-cache"] if args.no_cache else []
         if args.workspace:
             extra.extend(["--workspace", args.workspace])
         if args.remove_workspace:
@@ -354,4 +379,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f"autofind: {exc}")

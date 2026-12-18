@@ -1,30 +1,27 @@
-param(
-  [switch]$RemoveVault
-)
-
+param([switch]$RemoveVault)
 $ErrorActionPreference = 'Stop'
-$HomeDir = $env:USERPROFILE
+$Options = @('uninstall')
+if ($RemoveVault) { $Options += '--remove-vault' }
+$Entry = Join-Path $PSScriptRoot 'autofind.py'
 
-$Targets = @(
-  (Join-Path $HomeDir '.gemini\config\skills\autofind'),
-  (Join-Path $HomeDir '.gemini\config\rules\autofind-trigger.md'),
-  (Join-Path $HomeDir '.claude\skills\autofind'),
-  (Join-Path $HomeDir '.claude\commands\autofind.md'),
-  (Join-Path $HomeDir '.codex\skills\autofind'),
-  (Join-Path $HomeDir '.agents\skills\autofind')
-)
-
-foreach ($Target in $Targets) {
-  if (Test-Path $Target) {
-    Remove-Item -Recurse -Force $Target
-    Write-Host "Removed $Target"
+$PyCmd = $null
+foreach ($candidate in @('py', 'python', 'python3')) {
+  $cmd = Get-Command $candidate -CommandType Application -ErrorAction SilentlyContinue
+  if ($cmd) {
+    $verArgs = if ($candidate -eq 'py') { @('-3', '--version') } else { @('--version') }
+    $null = & $cmd.Source @verArgs 2>$null
+    if ($LASTEXITCODE -eq 0) {
+      $PyCmd = $cmd.Source
+      $PyPre = if ($candidate -eq 'py') { @('-3', '-I') } else { @('-I') }
+      break
+    }
   }
 }
 
-$AutofindHome = Join-Path $HomeDir '.autofind'
-if ($RemoveVault -and (Test-Path $AutofindHome)) {
-  Remove-Item -Recurse -Force $AutofindHome
-  Write-Host "Removed $AutofindHome"
-} elseif (Test-Path $AutofindHome) {
-  Write-Host "Kept $AutofindHome (pass -RemoveVault to remove vault and local index)."
+if (-not $PyCmd) {
+  Write-Error 'Python 3.10+ interpreter not found on PATH. Install Python 3.10+ from python.org and retry.'
+  exit 1
 }
+
+& $PyCmd @PyPre $Entry @Options
+exit $LASTEXITCODE

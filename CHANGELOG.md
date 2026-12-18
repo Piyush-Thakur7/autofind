@@ -2,6 +2,15 @@
 
 All notable changes to `autofind` are documented in this file.
 
+## [1.4.0] - 2026-12-18
+
+- Added adaptive shortlists with eco, balanced and deep modes, UTF-8 size reporting, and a separate estimate for model tokens.
+- Added a read-only term cache at query time with corruption and version checks. Refresh via index or disable with --no-cache.
+- Removed default raw paths, full profiles and installation commands from the agent shortlist. Added named resolution and scope reminders for high-impact actions.
+- Added portable demo, shared installer, migration checks, collision detection and file-by-file uninstall. The remove-vault option archives remaining files.
+- Switched to a reproducible offline benchmark (`docs/RESULTS.md`, `docs/benchmark.json`) with held-out evaluation and subprocess latency metrics, and included a Windows, Linux and macOS CI template (`docs/ci-workflow.yml`).
+- Hardened index and Windows reliability: recovered multiline plugin YAML headers up to 320 lines / 24 KB (`4 KB` per-line cap), added `.autofind.lock` concurrent write serialization, added Windows UTF-8 stdio reconfiguration, filtered unrelated multi-word query matches, enriched `--details` output with install hints and machine specs, and validated Python 3.10+ binaries in OS install/uninstall wrappers.
+
 ## [1.3.0] - 2026-12-18
 
 ### Changed

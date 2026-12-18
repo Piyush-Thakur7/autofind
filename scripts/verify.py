@@ -16,8 +16,10 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
 def main() -> int:
+    if not __debug__:
+        raise SystemExit("Run verification without -O or PYTHONOPTIMIZE.")
     # 1. Compile all Python scripts and tests
-    py_targets = sorted((ROOT / "scripts").glob("*.py")) + sorted((ROOT / "tests").glob("*.py"))
+    py_targets = [ROOT / "autofind.py"] + sorted((ROOT / "scripts").glob("*.py")) + sorted((ROOT / "tests").glob("*.py"))
     for py_file in py_targets:
         py_compile.compile(str(py_file), doraise=True)
     print(f"PASS: Python syntax compilation ({len(py_targets)} files)")
@@ -76,7 +78,12 @@ def main() -> int:
     ]
     self_path = pathlib.Path(__file__).resolve()
     for path in sorted(ROOT.rglob("*")):
-        if path.is_file() and ".git" not in path.parts and "__pycache__" not in path.parts:
+        rel = path.relative_to(ROOT)
+        if any(p in {".git", ".venv", ".autofind", "__pycache__", "node_modules"} for p in rel.parts):
+            continue
+        if path.name.startswith(".env") or path.suffix not in {".py",".md",".json",".ps1",".sh",".yml",".cmd"}:
+            continue
+        if not path.is_symlink() and path.is_file() and path.stat().st_size < 2_000_000:
             if path.resolve() == self_path:
                 continue
             text = path.read_text(encoding="utf-8", errors="ignore")

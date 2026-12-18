@@ -14,17 +14,19 @@ import os
 import pathlib
 import re
 import sys
+import stat
 from typing import Iterable
 
 SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from runtime_specs import atomic_write_json  # noqa: E402
+from runtime_specs import atomic_write_json, linked, check_path, state_lock  # noqa: E402
 
 MAX_SKILL_BYTES = 64 * 1024
-MAX_HEADER_BYTES = 8 * 1024
-MAX_HEADER_LINES = 80
+MAX_HEADER_BYTES = 24 * 1024
+MAX_HEADER_LINE_BYTES = 4 * 1024
+MAX_HEADER_LINES = 320
 MAX_DESC_CHARS = 140
 
 SOURCE_PRIORITY: dict[str, int] = {
@@ -39,6 +41,67 @@ SOURCE_PRIORITY: dict[str, int] = {
     "antigravity-plugin": 8,
     "antigravity-builtin": 9,
 }
+
+
+HOME_ROOTS = {
+    "antigravity-skill": ".gemini/config/skills",
+    "antigravity-plugin": ".gemini/config/plugins",
+    "antigravity-builtin": ".gemini/antigravity/builtin/skills",
+    "claude-skill": ".claude/skills",
+    "codex-skill": ".codex/skills",
+    "codex-agents-skill": ".agents/skills",
+    "vault": ".autofind/vault",
+}
+PROJECT_ROOTS = {"workspace-skill": ".agents/skills", "workspace-claude": ".claude/skills",
+                 "workspace-vault": "skills-vault"}
+
+
+def resolve_approved(name, source):
+    """Only locate one indexed file under an allowed root. Never execute its contents."""
+    home = pathlib.Path.home()
+    index = check_path(home / ".autofind/local-index.json")
+    if not index.is_file() or index.stat().st_size > 64 * 1024 * 1024:
+        raise ValueError("Refresh the index first")
+    data = json.loads(index.read_bytes())
+    if not isinstance(data,dict) or not isinstance(data.get("skills"),list):
+        raise ValueError("Rebuild the local index")
+    candidates = []
+    for row in data["skills"]:
+        if not isinstance(row,dict) or row.get("name") != name or row.get("source") != source:
+            continue
+        if source in PROJECT_ROOTS:
+            raw = row.get("workspaceRoot")
+            if not isinstance(raw, str) or not pathlib.Path(raw).is_absolute():
+                continue
+            ws = check_path(pathlib.Path(raw))
+            if not pathlib.Path.cwd().resolve().is_relative_to(ws.resolve()):
+                continue
+            root = ws / PROJECT_ROOTS[source]
+        elif source in HOME_ROOTS and not row.get("workspaceRoot"):
+            root = home / HOME_ROOTS[source]
+        else:
+            continue
+        raw = row.get("path")
+        if not isinstance(raw, str) or not pathlib.Path(raw).is_absolute() or not raw.isprintable():
+            continue
+        path = pathlib.Path(raw)
+        if path.name != "SKILL.md" or not path.is_relative_to(root) or ".." in path.parts:
+            continue
+        if {"inactive-skills",".git","node_modules","__pycache__"}.intersection(path.relative_to(root).parts):
+            continue
+        check_path(path)
+        if not is_within_root(path,root):
+            continue
+        info=path.lstat()
+        if info.st_size > MAX_SKILL_BYTES or info.st_nlink != 1 or not stat.S_ISREG(info.st_mode):
+            continue
+        header = read_frontmatter_header(path)
+        key, desc = parse_frontmatter(header)
+        if header and (key or path.parent.name) == name and (desc or "Local agent skill") == row.get("description"):
+            candidates.append(path)
+    if len(candidates) != 1:
+        raise ValueError("Ambiguous, unavailable or changed skill. Refresh and review the plan.")
+    return candidates[0]
 
 
 def is_within_root(target: pathlib.Path, root: pathlib.Path) -> bool:
@@ -107,37 +170,42 @@ def parse_frontmatter(text: str) -> tuple[str | None, str | None]:
 
 def read_frontmatter_header(path: pathlib.Path) -> str:
     """Stream ONLY YAML frontmatter header lines up to closing '---'."""
-    collected: list[str] = []
-    bytes_read = 0
-    with path.open("r", encoding="utf-8", errors="ignore") as handle:
-        for line_no, raw_line in enumerate(handle, start=1):
-            line = raw_line.lstrip("\ufeff") if line_no == 1 else raw_line
-            if line_no == 1 and line.strip() != "---":
+    lines = []
+    remaining = MAX_HEADER_BYTES
+    with path.open("rb") as handle:
+        for i in range(MAX_HEADER_LINES):
+            chunk = handle.readline(MAX_HEADER_LINE_BYTES + 1)
+            if not chunk or len(chunk) > MAX_HEADER_LINE_BYTES or len(chunk) > remaining:
                 return ""
-            bytes_read += len(raw_line.encode("utf-8", errors="ignore"))
-            collected.append(line)
-            if line_no > 1 and line.strip() == "---":
-                break
-            if line_no >= MAX_HEADER_LINES or bytes_read >= MAX_HEADER_BYTES:
-                break
-    return "".join(collected)
+            remaining -= len(chunk)
+            line = chunk.decode("utf-8-sig" if i == 0 else "utf-8")
+            if i == 0 and line.strip() != "---":
+                return ""
+            lines.append(line)
+            if i and line.rstrip() == "---":
+                return "".join(lines)
+    return ""
 
 
 def iter_skill_files(root: pathlib.Path) -> Iterable[pathlib.Path]:
-    if not root.exists() or not root.is_dir():
+    try:
+        check_path(root)
+    except ValueError:
+        return
+    if not root.is_dir():
         return
     for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
         dirnames[:] = [
             d
-            for d in dirnames
+            for d in sorted(dirnames)
             if not d.startswith(".system_generated")
             and d not in ("node_modules", "__pycache__", ".git", "inactive-skills")
-            and not (pathlib.Path(dirpath) / d).is_symlink()
+            and not linked(pathlib.Path(dirpath) / d)
         ]
         for fname in filenames:
             if fname == "SKILL.md":
                 candidate = pathlib.Path(dirpath) / fname
-                if not candidate.is_symlink() and is_within_root(candidate, root):
+                if not linked(candidate) and is_within_root(candidate, root):
                     yield candidate
 
 
@@ -150,15 +218,19 @@ def scan_root(
     entries: list[dict[str, str]] = []
     for skill_file in iter_skill_files(root):
         try:
-            if skill_file.stat().st_size > MAX_SKILL_BYTES:
+            info = skill_file.lstat()
+            if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_SKILL_BYTES or info.st_nlink != 1:
                 continue
             header_text = read_frontmatter_header(skill_file)
-        except OSError:
+        except (OSError, UnicodeError):
             continue
 
         fm_name, fm_desc = parse_frontmatter(header_text) if header_text else (None, None)
         skill_name = fm_name or skill_file.parent.name
-        if not skill_name or skill_name == "autofind":
+        if (not re.fullmatch(r"[\w][\w.:+-]{0,95}", skill_name)
+                or skill_name.casefold() == "autofind") :
+            continue
+        if not header_text:
             continue
         item: dict[str, str] = {
             "name": skill_name,
@@ -179,26 +251,35 @@ def load_and_update_workspaces(
 ) -> list[pathlib.Path]:
     registered: list[pathlib.Path] = []
     seen: set[str] = set()
-    remove_key = str(remove_workspace.resolve()).lower() if remove_workspace else None
+    remove_key = os.path.normcase(str(remove_workspace.resolve())) if remove_workspace else None
 
     if workspaces_file and workspaces_file.exists():
         try:
-            raw = json.loads(workspaces_file.read_text(encoding="utf-8", errors="ignore"))
+            check_path(workspaces_file)
+            raw = json.loads(workspaces_file.read_text(encoding="utf-8"))
+            if not isinstance(raw,dict) or not isinstance(raw.get("workspaces"),list):
+                raise ValueError("Expected a workspace list")
             items = raw.get("workspaces", []) if isinstance(raw, dict) else []
             for entry in items:
-                p = pathlib.Path(str(entry)).resolve()
-                key = str(p).lower()
+                if not isinstance(entry, str) or not pathlib.Path(entry).is_absolute():
+                    raise ValueError("Invalid workspace")
+                p = pathlib.Path(entry)
+                if linked(p) or p.resolve() != p:
+                    continue
+                key = os.path.normcase(str(p))
                 if remove_key and key == remove_key:
                     continue
                 if p.exists() and p.is_dir() and key not in seen:
                     seen.add(key)
                     registered.append(p)
-        except Exception:
-            pass
+        except (ValueError, OSError, RuntimeError) as exc:
+            raise SystemExit("Cannot read workspace registry. Original preserved. " + str(exc))
 
     if new_workspace:
         ws = new_workspace.resolve()
-        key = str(ws).lower()
+        if not ws.is_dir():
+            raise SystemExit("Workspace must be an existing directory")
+        key = os.path.normcase(str(ws))
         if (not remove_key or key != remove_key) and ws.exists() and ws.is_dir() and key not in seen:
             seen.add(key)
             registered.append(ws)
@@ -249,22 +330,17 @@ def main() -> int:
         action="store_true",
         help="Scan only --workspace / --vault-dir roots and skip user home directories.",
     )
+    parser.add_argument("--cache", action=argparse.BooleanOptionalAction, default=True,
+                        help="Build the offline token cache when refreshing the index")
     args = parser.parse_args()
+    check_path(args.out)
+    if args.workspaces_file and args.workspaces_file.resolve() == args.out.resolve():
+        parser.error("Output and workspace registry must differ")
 
     home = pathlib.Path.home()
     roots: list[tuple[pathlib.Path, str, pathlib.Path | None]] = []
     if not args.no_home:
-        roots.extend(
-            [
-                (home / ".gemini" / "config" / "skills", "antigravity-skill", None),
-                (home / ".gemini" / "config" / "plugins", "antigravity-plugin", None),
-                (home / ".gemini" / "antigravity" / "builtin" / "skills", "antigravity-builtin", None),
-                (home / ".claude" / "skills", "claude-skill", None),
-                (home / ".codex" / "skills", "codex-skill", None),
-                (home / ".agents" / "skills", "codex-agents-skill", None),
-                (home / ".autofind" / "vault", "vault", None),
-            ]
-        )
+        roots.extend((home / sub, label, None) for label, sub in HOME_ROOTS.items())
 
     if args.vault_dir:
         roots.append((args.vault_dir.resolve(), "vault", None))
@@ -273,46 +349,51 @@ def main() -> int:
     if ws_file is None and not args.no_home:
         ws_file = args.out.parent / "workspaces.json"
 
-    active_workspaces = load_and_update_workspaces(
-        ws_file,
-        args.workspace,
-        args.remove_workspace,
-    )
-    for ws in active_workspaces:
-        roots.extend(
-            [
-                (ws / ".agents" / "skills", "workspace-skill", ws),
-                (ws / ".claude" / "skills", "workspace-claude", ws),
-                (ws / "skills-vault", "workspace-vault", ws),
-            ]
+    lock_root = args.out.parent
+    with state_lock(lock_root):
+        active_workspaces = load_and_update_workspaces(
+            ws_file,
+            args.workspace,
+            args.remove_workspace,
         )
+        for ws in active_workspaces:
+            roots.extend((ws / sub, label, ws) for label, sub in PROJECT_ROOTS.items())
 
-    # Deduplicate by (name.lower(), workspaceRoot.lower()) keeping highest-priority source
-    deduped: dict[tuple[str, str], dict[str, str]] = {}
-    for root, source, ws_root in roots:
-        for item in scan_root(root, source, workspace_root=ws_root):
-            key = (item["name"].lower(), item.get("workspaceRoot", "").lower())
-            existing = deduped.get(key)
-            if existing is None:
-                deduped[key] = item
-            else:
-                new_prio = SOURCE_PRIORITY.get(item["source"], 99)
-                old_prio = SOURCE_PRIORITY.get(existing["source"], 99)
-                if new_prio < old_prio:
+        # Deduplicate by (name.lower(), workspaceRoot.lower()) keeping highest-priority source
+        deduped: dict[tuple[str, str], dict[str, str]] = {}
+        for root, source, ws_root in roots:
+            for item in scan_root(root, source, workspace_root=ws_root):
+                key = (item["name"].lower(), os.path.normcase(item.get("workspaceRoot", "")))
+                existing = deduped.get(key)
+                if existing is None:
                     deduped[key] = item
+                else:
+                    new_prio = SOURCE_PRIORITY.get(item["source"], 99)
+                    old_prio = SOURCE_PRIORITY.get(existing["source"], 99)
+                    if new_prio < old_prio:
+                        deduped[key] = item
 
-    all_entries = sorted(deduped.values(), key=lambda x: (x["source"], x["name"].lower()))
-    payload = {
-        "schemaVersion": 1,
-        "indexedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "count": len(all_entries),
-        "workspaces": [str(ws) for ws in active_workspaces],
-        "skills": all_entries,
-    }
-    atomic_write_json(args.out, payload, indent=2)
+        all_entries = sorted(deduped.values(), key=lambda x: (x["source"], x["name"].lower()))
+        payload = {
+            "schemaVersion": 1,
+            "indexedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "count": len(all_entries),
+            "workspaces": [str(ws) for ws in active_workspaces],
+            "skills": all_entries,
+        }
+        atomic_write_json(args.out, payload, indent=2)
+        import discovery
+        if args.cache:
+            from query_index import tokenize_text
+            discovery.build_cache(args.out, all_entries, tokenize_text)
+        else:
+            discovery.cache_path(args.out).unlink(missing_ok=True)
     print(f"Indexed {len(all_entries)} skills -> {args.out}")
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except (ValueError, OSError) as exc:
+        raise SystemExit(f"Index refresh failed: {exc}")

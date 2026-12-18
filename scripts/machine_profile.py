@@ -20,7 +20,7 @@ SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from runtime_specs import RUNTIME_CANDIDATES, atomic_write_json  # noqa: E402
+from runtime_specs import RUNTIME_CANDIDATES, atomic_write_json, state_lock  # noqa: E402
 
 
 def detect_ram_gb() -> float | None:
@@ -56,7 +56,7 @@ def detect_ram_gb() -> float | None:
             return None
     elif system == "darwin":
         try:
-            out = subprocess.check_output(["sysctl", "-n", "hw.memsize"], text=True).strip()
+            out = subprocess.check_output(["/usr/sbin/sysctl", "-n", "hw.memsize"], text=True).strip()
             return round(int(out) / (1024**3), 1)
         except Exception:
             return None
@@ -95,7 +95,8 @@ def main() -> int:
         "runtimes": detect_runtimes(),
     }
 
-    atomic_write_json(args.out, profile, indent=2)
+    with state_lock(args.out.parent):
+        atomic_write_json(args.out, profile, indent=2)
     print(f"Saved machine profile -> {args.out}")
     return 0
 

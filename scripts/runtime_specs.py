@@ -7,17 +7,19 @@ Standard library only.
 
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import json
 import os
 import pathlib
 import sys
 import tempfile
-from typing import Any
+import time
+from typing import Any, Iterator
 
 APP_NAME = "autofind"
 APP_SYMBOL = "◈"
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 TAGLINE = "Discover smarter. Execute better."
 CREATOR = "Piyush Singh"
 GITHUB_HANDLE = "@Piyush-Thakur7"
@@ -57,6 +59,20 @@ RUNTIME_CANDIDATES: list[str] = list(
 )
 
 
+def ensure_utf8_stdio() -> None:
+    """Configure stdout/stderr for UTF-8 so Unicode paths never fail under cp1252."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfig = getattr(stream, "reconfigure", None)
+        if callable(reconfig):
+            try:
+                reconfig(encoding="utf-8", errors="replace")
+            except OSError:
+                pass
+
+
+ensure_utf8_stdio()
+
+
 def _enable_windows_vt() -> bool:
     if os.name != "nt":
         return True
@@ -88,7 +104,7 @@ def configure_stdio() -> None:
 def supports_color(stream: Any = None) -> bool:
     """Return True only for interactive TTY streams without NO_COLOR / dumb TERM."""
     target = stream or sys.stdout
-    if os.environ.get("NO_COLOR"):
+    if "NO_COLOR" in os.environ:
         return False
     if os.environ.get("TERM", "").lower() == "dumb":
         return False
@@ -152,7 +168,8 @@ def format_version_banner(pal: TerminalPalette | None = None) -> str:
 
 def atomic_write_json(path: pathlib.Path, payload: Any, *, indent: int = 2) -> None:
     """Write JSON atomically via same-directory temp file + fsync + os.replace."""
-    path.parent.mkdir(parents=True, exist_ok=True)
+    check_path(path)
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     text = json.dumps(payload, indent=indent)
     fd, tmp_name = tempfile.mkstemp(
         prefix=f".{path.name}.",
@@ -172,3 +189,82 @@ def atomic_write_json(path: pathlib.Path, payload: Any, *, indent: int = 2) -> N
         except OSError:
             pass
         raise
+
+
+def linked(path: pathlib.Path) -> bool:
+    """Reject symlinks and Windows reparse points (including junctions)."""
+    try:
+        return path.is_symlink() or bool(getattr(path.lstat(), "st_file_attributes", 0) & 0x400)
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+
+
+def check_path(path: pathlib.Path) -> pathlib.Path:
+    """Walk from a trusted filesystem root before creating or reading a child."""
+    absolute = pathlib.Path(os.path.abspath(path))
+    # System /var and /tmp may themselves be aliases on macOS.
+    for part in (*reversed(absolute.parents), absolute):
+        if sys.platform == "darwin" and str(part) in ("/tmp","/var","/etc"):
+            continue
+        if linked(part):
+            raise ValueError(f"Refusing linked path: {part}")
+    return absolute
+
+
+@contextlib.contextmanager
+def state_lock(state_dir: pathlib.Path, timeout: float = 10.0) -> Iterator[None]:
+    """
+    Bounded cross-platform filesystem lock (atomic os.mkdir) for mutating operations.
+    Supports child-process re-entrancy via AF_LOCKED_DIRS and clears stale >30s locks.
+    Read-only queries never acquire this lock.
+    """
+    target_dir = check_path(state_dir)
+    target_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    lock_dir = target_dir / ".autofind.lock"
+    lock_key = os.path.normcase(str(lock_dir.resolve()))
+    held_raw = os.environ.get("AF_LOCKED_DIRS", "")
+    held = [x for x in held_raw.split(os.pathsep) if x]
+    if lock_key in held and lock_dir.exists():
+        yield
+        return
+
+    deadline = time.monotonic() + timeout
+    delay = 0.01
+    acquired = False
+
+    while True:
+        try:
+            os.mkdir(lock_dir)
+            acquired = True
+            break
+        except FileExistsError:
+            try:
+                age = time.time() - lock_dir.stat().st_mtime
+                if age > 30.0:
+                    try:
+                        os.rmdir(lock_dir)
+                        continue
+                    except OSError:
+                        pass
+            except OSError:
+                pass
+            if time.monotonic() >= deadline:
+                raise TimeoutError(f"Timed out waiting for autofind lock: {lock_dir}")
+            time.sleep(delay)
+            delay = min(0.2, delay * 1.5)
+
+    os.environ["AF_LOCKED_DIRS"] = os.pathsep.join([*held, lock_key])
+    try:
+        yield
+    finally:
+        if held_raw:
+            os.environ["AF_LOCKED_DIRS"] = held_raw
+        else:
+            os.environ.pop("AF_LOCKED_DIRS", None)
+        if acquired:
+            try:
+                os.rmdir(lock_dir)
+            except OSError:
+                pass

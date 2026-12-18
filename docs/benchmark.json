@@ -1,0 +1,363 @@
+{
+  "platform": {
+    "system": "windows",
+    "release": "11",
+    "machine": "amd64",
+    "python": "3.14.3"
+  },
+  "labelledQueries": 32,
+  "method": "Synthetic. Same ranker. Fixed 15 + 3 tools formatted JSON vs compact output. In-process incl. file reads (plus separate subprocess CLI runs at 420 skills and 16 held-out queries).",
+  "scales": {
+    "420": {
+      "indexBytes": 108321,
+      "cacheBytes": 74177,
+      "fixed15Json": {
+        "precisionAt5": 0.25,
+        "recallAt5": 1.0,
+        "mrrAt5": 0.9766,
+        "meanBytes": 3787.5312,
+        "meanReturned": 9.5312,
+        "medianMs": 5.43,
+        "p95Ms": 8.26
+      },
+      "eco": {
+        "precisionAt5": 0.2188,
+        "recallAt5": 0.9219,
+        "mrrAt5": 0.9766,
+        "meanBytes": 139.0938,
+        "meanReturned": 1.4062,
+        "medianMs": 5.3,
+        "p95Ms": 9.99
+      },
+      "balanced": {
+        "precisionAt5": 0.25,
+        "recallAt5": 1.0,
+        "mrrAt5": 0.9766,
+        "meanBytes": 161.75,
+        "meanReturned": 1.7812,
+        "medianMs": 6.46,
+        "p95Ms": 11.37
+      },
+      "deep": {
+        "precisionAt5": 0.25,
+        "recallAt5": 1.0,
+        "mrrAt5": 0.9766,
+        "meanBytes": 594.1562,
+        "meanReturned": 12.0312,
+        "medianMs": 6.37,
+        "p95Ms": 9.13
+      },
+      "balancedNoCache": {
+        "precisionAt5": 0.25,
+        "recallAt5": 1.0,
+        "mrrAt5": 0.9766,
+        "meanBytes": 161.75,
+        "meanReturned": 1.7812,
+        "medianMs": 20.37,
+        "p95Ms": 23.62
+      }
+    },
+    "1000": {
+      "indexBytes": 258655,
+      "cacheBytes": 170457,
+      "fixed15Json": {
+        "precisionAt5": 0.25,
+        "recallAt5": 1.0,
+        "mrrAt5": 0.9792,
+        "meanBytes": 3811.5938,
+        "meanReturned": 9.625,
+        "medianMs": 9.78,
+        "p95Ms": 19.52
+      },
+      "eco": {
+        "precisionAt5": 0.2188,
+        "recallAt5": 0.9219,
+        "mrrAt5": 0.9792,
+        "meanBytes": 139.9688,
+        "meanReturned": 1.4375,
+        "medianMs": 10.58,
+        "p95Ms": 17.25
+      },
+      "balanced": {
+        "precisionAt5": 0.25,
+        "recallAt5": 1.0,
+        "mrrAt5": 0.9792,
+        "meanBytes": 165.0312,
+        "meanReturned": 1.8438,
+        "medianMs": 10.35,
+        "p95Ms": 17.21
+      },
+      "deep": {
+        "precisionAt5": 0.25,
+        "recallAt5": 1.0,
+        "mrrAt5": 0.9792,
+        "meanBytes": 596.0312,
+        "meanReturned": 12.125,
+        "medianMs": 10.88,
+        "p95Ms": 13.36
+      },
+      "balancedNoCache": {
+        "precisionAt5": 0.25,
+        "recallAt5": 1.0,
+        "mrrAt5": 0.9792,
+        "meanBytes": 165.0312,
+        "meanReturned": 1.8438,
+        "medianMs": 44.29,
+        "p95Ms": 57.89
+      }
+    },
+    "5000": {
+      "indexBytes": 1303392,
+      "cacheBytes": 899221,
+      "fixed15Json": {
+        "precisionAt5": 0.25,
+        "recallAt5": 1.0,
+        "mrrAt5": 0.9792,
+        "meanBytes": 3837.6562,
+        "meanReturned": 9.6875,
+        "medianMs": 41.33,
+        "p95Ms": 59.36
+      },
+      "eco": {
+        "precisionAt5": 0.2188,
+        "recallAt5": 0.9219,
+        "mrrAt5": 0.9792,
+        "meanBytes": 139.9688,
+        "meanReturned": 1.4375,
+        "medianMs": 40.13,
+        "p95Ms": 91.98
+      },
+      "balanced": {
+        "precisionAt5": 0.25,
+        "recallAt5": 1.0,
+        "mrrAt5": 0.9792,
+        "meanBytes": 163.2188,
+        "meanReturned": 1.7812,
+        "medianMs": 40.54,
+        "p95Ms": 65.86
+      },
+      "deep": {
+        "precisionAt5": 0.25,
+        "recallAt5": 1.0,
+        "mrrAt5": 0.9792,
+        "meanBytes": 603.4375,
+        "meanReturned": 12.1875,
+        "medianMs": 46.52,
+        "p95Ms": 83.64
+      },
+      "balancedNoCache": {
+        "precisionAt5": 0.25,
+        "recallAt5": 1.0,
+        "mrrAt5": 0.9792,
+        "meanBytes": 163.2188,
+        "meanReturned": 1.7812,
+        "medianMs": 303.08,
+        "p95Ms": 438.84
+      }
+    }
+  },
+  "heldOut": {
+    "totalQueries": 16,
+    "relevantQueries": 13,
+    "abstentionQueries": 3,
+    "abstentionCorrect": 3,
+    "metrics": {
+      "precisionAt5": 0.3538,
+      "recallAt5": 0.9231,
+      "mrrAt5": 0.9038,
+      "meanBytes": 233.8462,
+      "meanReturned": 3.5385,
+      "medianMs": 8.51,
+      "p95Ms": 27.13
+    },
+    "missed": [
+      {
+        "query": "build analytics dashboard ui in react and verify mobile viewport",
+        "missed": [
+          "playwright-browser-qa"
+        ],
+        "returned": [
+          "agency-frontend-developer",
+          "figma-design-tokens",
+          "a11y-debugging",
+          "tailwind-css-tokens",
+          "vercel-react-best-practices"
+        ]
+      },
+      {
+        "query": "fetch official nextjs app router docs and remember architecture",
+        "missed": [
+          "mcp-memory-graph"
+        ],
+        "returned": [
+          "agency-frontend-developer",
+          "app-scaffold-helper",
+          "tailwind-css-tokens",
+          "context7-mcp"
+        ]
+      }
+    ],
+    "abstentionFalsePositives": []
+  },
+  "subprocessCli420": {
+    "coldNoCache": {
+      "runs": 10,
+      "medianMs": 288.59,
+      "p95Ms": 388.55,
+      "meanBytes": 245.4
+    },
+    "warmCachedCompact": {
+      "runs": 10,
+      "medianMs": 219.2,
+      "p95Ms": 258.14,
+      "meanBytes": 245.4
+    },
+    "warmCachedJson": {
+      "runs": 10,
+      "medianMs": 198.92,
+      "p95Ms": 214.31,
+      "meanBytes": 1700.3
+    }
+  },
+  "linuxReference": {
+    "platform": {
+      "system": "linux",
+      "python": "3.12.16"
+    },
+    "labelledQueries": 32,
+    "scales": {
+      "420": {
+        "indexBytes": 105798,
+        "cacheBytes": 74208,
+        "fixed15Json": {
+          "precisionAt5": 0.25,
+          "recallAt5": 1.0,
+          "mrrAt5": 0.9766,
+          "meanBytes": 4480.5938,
+          "meanReturned": 12.0625,
+          "medianMs": 8.56
+        },
+        "eco": {
+          "precisionAt5": 0.2188,
+          "recallAt5": 0.9219,
+          "mrrAt5": 0.9766,
+          "meanBytes": 143.5312,
+          "meanReturned": 1.5,
+          "medianMs": 8.52
+        },
+        "balanced": {
+          "precisionAt5": 0.25,
+          "recallAt5": 1.0,
+          "mrrAt5": 0.9766,
+          "meanBytes": 175.5625,
+          "meanReturned": 2,
+          "medianMs": 8.94
+        },
+        "deep": {
+          "precisionAt5": 0.25,
+          "recallAt5": 1.0,
+          "mrrAt5": 0.9766,
+          "meanBytes": 777.3438,
+          "meanReturned": 15.8125,
+          "medianMs": 7.59
+        },
+        "balancedNoCache": {
+          "precisionAt5": 0.25,
+          "recallAt5": 1.0,
+          "mrrAt5": 0.9766,
+          "meanBytes": 175.5625,
+          "meanReturned": 2,
+          "medianMs": 29.94
+        }
+      },
+      "1000": {
+        "indexBytes": 252652,
+        "cacheBytes": 170488,
+        "fixed15Json": {
+          "precisionAt5": 0.25,
+          "recallAt5": 1.0,
+          "mrrAt5": 0.9792,
+          "meanBytes": 4483.9375,
+          "meanReturned": 12.0625,
+          "medianMs": 19.03
+        },
+        "eco": {
+          "precisionAt5": 0.2188,
+          "recallAt5": 0.9219,
+          "mrrAt5": 0.9792,
+          "meanBytes": 143.5312,
+          "meanReturned": 1.5,
+          "medianMs": 21.81
+        },
+        "balanced": {
+          "precisionAt5": 0.25,
+          "recallAt5": 1.0,
+          "mrrAt5": 0.9792,
+          "meanBytes": 176.5625,
+          "meanReturned": 2.0312,
+          "medianMs": 35.98
+        },
+        "deep": {
+          "precisionAt5": 0.25,
+          "recallAt5": 1.0,
+          "mrrAt5": 0.9792,
+          "meanBytes": 778.125,
+          "meanReturned": 15.8125,
+          "medianMs": 32.49
+        },
+        "balancedNoCache": {
+          "precisionAt5": 0.25,
+          "recallAt5": 1.0,
+          "mrrAt5": 0.9792,
+          "meanBytes": 176.5625,
+          "meanReturned": 2.0312,
+          "medianMs": 96.37
+        }
+      },
+      "5000": {
+        "indexBytes": 1273389,
+        "cacheBytes": 899253,
+        "fixed15Json": {
+          "precisionAt5": 0.25,
+          "recallAt5": 1.0,
+          "mrrAt5": 0.9792,
+          "meanBytes": 4499.4375,
+          "meanReturned": 12.0625,
+          "medianMs": 80.02
+        },
+        "eco": {
+          "precisionAt5": 0.2188,
+          "recallAt5": 0.9219,
+          "mrrAt5": 0.9792,
+          "meanBytes": 143.5312,
+          "meanReturned": 1.5,
+          "medianMs": 67.13
+        },
+        "balanced": {
+          "precisionAt5": 0.25,
+          "recallAt5": 1.0,
+          "mrrAt5": 0.9792,
+          "meanBytes": 169.7188,
+          "meanReturned": 1.875,
+          "medianMs": 103.09
+        },
+        "deep": {
+          "precisionAt5": 0.25,
+          "recallAt5": 1.0,
+          "mrrAt5": 0.9792,
+          "meanBytes": 788.7812,
+          "meanReturned": 15.8125,
+          "medianMs": 74.64
+        },
+        "balancedNoCache": {
+          "precisionAt5": 0.25,
+          "recallAt5": 1.0,
+          "mrrAt5": 0.9792,
+          "meanBytes": 169.7188,
+          "meanReturned": 1.875,
+          "medianMs": 409.33
+        }
+      }
+    }
+  }
+}

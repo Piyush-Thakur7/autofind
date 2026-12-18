@@ -21,47 +21,56 @@ SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+import discovery
 from runtime_specs import (  # noqa: E402
-    APP_NAME,
-    APP_SYMBOL,
     CLI_RUNTIME_IDS,
-    VERSION,
     configure_stdio,
-    get_palette,
 )
 
 STOP_WORDS = {
     "a",
     "an",
     "and",
+    "anything",
     "are",
     "as",
     "at",
+    "bad",
     "be",
+    "best",
     "by",
     "do",
+    "everything",
     "for",
     "from",
+    "good",
+    "help",
     "how",
     "i",
     "in",
     "is",
     "it",
     "me",
+    "more",
+    "most",
     "my",
     "need",
+    "nice",
     "of",
     "on",
     "or",
     "our",
     "please",
+    "really",
     "run",
+    "something",
     "that",
     "the",
     "this",
     "to",
     "use",
     "using",
+    "very",
     "want",
     "with",
     "you",
@@ -235,10 +244,10 @@ def extract_query_concepts(query_text: str) -> list[tuple[set[str], set[str], bo
 
 
 def load_json_safe(path: pathlib.Path) -> dict[str, Any] | None:
-    if not path.exists() or not path.is_file():
-        return None
     try:
-        data = json.loads(path.read_text(encoding="utf-8", errors="ignore"))
+        if not path.is_file() or path.is_symlink() or path.stat().st_size > 2 * 1024 * 1024:
+            return None
+        data = json.loads(path.read_text(encoding="utf-8"))
         return data if isinstance(data, dict) else None
     except Exception:
         return None
@@ -248,7 +257,7 @@ def is_same_or_subpath(child: pathlib.Path, parent: pathlib.Path) -> bool:
     try:
         child.resolve().relative_to(parent.resolve())
         return True
-    except (OSError, ValueError):
+    except (OSError, ValueError, RuntimeError):
         return False
 
 
@@ -272,14 +281,16 @@ def filter_skills_by_workspace(
             continue
         ws_root_str = str(sk.get("workspaceRoot", "")).strip()
         if not ws_root_str:
-            filtered.append(sk)
+            if not str(sk.get("source", "")).startswith("workspace-"):
+                filtered.append(sk)
             continue
-        if active_ws is not None and is_same_or_subpath(active_ws, pathlib.Path(ws_root_str)):
+        if (active_ws is not None and pathlib.Path(ws_root_str).is_absolute()
+                and is_same_or_subpath(active_ws, pathlib.Path(ws_root_str))):
             filtered.append(sk)
     return filtered
 
 
-def rank_skills(skills: list[dict[str, Any]], query_text: str, top_n: int) -> tuple[list[dict[str, Any]], list[str]]:
+def rank_skills(skills: list[dict[str, Any]], query_text: str, top_n: int, *, prepared=None, coverage=None) -> tuple[list[dict[str, Any]], list[str]]:
     raw_query = tokenize_text(query_text, expand_synonyms=False, unique=True)
     expanded_query = tokenize_text(query_text, expand_synonyms=True, unique=True)
     concepts = extract_query_concepts(query_text)
@@ -291,21 +302,27 @@ def rank_skills(skills: list[dict[str, Any]], query_text: str, top_n: int) -> tu
     df: collections.Counter[str] = collections.Counter()
     total_desc_len = 0
 
-    for sk in skills:
-        if not isinstance(sk, dict):
-            continue
-        name = str(sk.get("name", ""))
-        desc = str(sk.get("description", ""))
-        name_toks = tokenize_text(name, expand_synonyms=False, unique=False)
-        desc_toks = tokenize_text(desc, expand_synonyms=False, unique=False)
-        name_tf = collections.Counter(name_toks)
-        desc_tf = collections.Counter(desc_toks)
-        total_desc_len += max(len(desc_toks), 1)
-        for term in set(name_toks) | set(desc_toks):
-            df[term] += 1
-        docs.append((sk, name_tf, desc_tf, max(len(desc_toks), 1)))
-
-    n_docs = len(docs)
+    if prepared is None:
+        for sk in skills:
+            if not isinstance(sk, dict):
+                continue
+            name_tf, desc_tf = [collections.Counter(tokenize_text(str(sk.get(k, "")), unique=False))
+                                for k in ("name", "description")]
+            dl = max(sum(desc_tf.values()), 1)
+            total_desc_len += dl
+            df.update(name_tf.keys() | desc_tf.keys())
+            docs.append((sk, name_tf, desc_tf, dl))
+        n_docs = len(docs)
+    else:
+        lengths, sparse, positions = prepared
+        n_docs = len(skills)
+        for sk in skills:
+            pos = positions[id(sk)]
+            total_desc_len += lengths[pos]
+            if pos in sparse:
+                name_tf, desc_tf = sparse[pos]
+                df.update(name_tf.keys() | desc_tf.keys())
+                docs.append((sk, name_tf, desc_tf, lengths[pos]))
     if n_docs == 0:
         return [], raw_query
 
@@ -314,6 +331,7 @@ def rank_skills(skills: list[dict[str, Any]], query_text: str, top_n: int) -> tu
     b = 0.6
 
     scored: list[tuple[float, dict[str, Any]]] = []
+    active_concepts = [c for c in concepts if not c[2]] or concepts
     for sk, name_tf, desc_tf, dl in docs:
         doc_terms = set(name_tf.keys()) | set(desc_tf.keys())
         score = 0.0
@@ -339,16 +357,24 @@ def rank_skills(skills: list[dict[str, Any]], query_text: str, top_n: int) -> tu
             continue
 
         if concepts:
-            domain_concepts = [c for c in concepts if not c[2]]
-            active_concepts = domain_concepts if domain_concepts else concepts
             matched_concepts = 0.0
-            for exact_forms, syn_forms, _ in active_concepts:
+            exact_hits = set()
+            related = False
+            for i, (exact_forms, syn_forms, generic) in enumerate(active_concepts):
                 if doc_terms & exact_forms:
                     matched_concepts += 1.0
+                    if not generic:
+                        exact_hits.add(i)
                 elif doc_terms & syn_forms:
                     matched_concepts += 0.65
+                    related |= not generic
+            if coverage is not None:
+                coverage[id(sk)] = (exact_hits, related)
             if matched_concepts == 0.0:
                 score *= 0.2
+            elif len(active_concepts) >= 3 and matched_concepts < 1.25 and score < 11.0:
+                # Abstain on unrelated multi-word prompts with only incidental weak overlap
+                continue
             else:
                 coord = (matched_concepts / len(active_concepts)) ** 1.15
                 score *= 0.35 + 0.65 * coord
@@ -369,6 +395,8 @@ def rank_skills(skills: list[dict[str, Any]], query_text: str, top_n: int) -> tu
         if key in seen_names:
             continue
         seen_names.add(key)
+        if coverage is not None:
+            coverage[sname] = coverage.pop(id(sk), (set(), False))
         matched.append(
             {
                 "score": round(sc, 2),
@@ -386,13 +414,15 @@ def rank_skills(skills: list[dict[str, Any]], query_text: str, top_n: int) -> tu
 
 def fits_machine(tool: dict[str, Any], profile: dict[str, Any] | None) -> tuple[bool, str]:
     if not profile:
-        return True, "specs-unknown"
+        return False, "specs-unknown"
     ram = profile.get("ramGB")
     disk = profile.get("freeDiskGB")
     min_ram = tool.get("minRamGB") or 0
     size_mb = tool.get("approxSizeMB") or 0
 
-    if isinstance(ram, (int, float)) and ram < min_ram:
+    if not all(type(x) in (int, float) and 0 <= x < 1e12 for x in (ram,disk,min_ram,size_mb)):
+        return False, "specs-unknown"
+    if ram < min_ram:
         return False, f"needs {min_ram}GB RAM (have {ram}GB)"
     if isinstance(disk, (int, float)) and disk * 1024 < size_mb * 2:
         return False, f"low disk ({disk}GB free)"
@@ -423,8 +453,10 @@ def score_tool(tool: dict[str, Any], tokens: list[str], runtimes: set[str]) -> f
 def query_all(
     query_text: str,
     *,
-    top: int = 15,
-    tools_limit: int = 3,
+    top: int | None = None,
+    tools_limit: int | None = None,
+    mode: str = "balanced",
+    use_cache: bool = True,
     index_path: pathlib.Path | None = None,
     profile_path: pathlib.Path | None = None,
     catalog_path: pathlib.Path | None = None,
@@ -436,7 +468,22 @@ def query_all(
     prof_path = profile_path or (autofind_dir / "machine-profile.json")
     cat_path = catalog_path or (autofind_dir / "catalog.json")
 
-    index_data = load_json_safe(idx_path)
+    if tools_limit is None:
+        tools_limit = discovery.MODES[mode][2]
+    try:
+        if idx_path.is_symlink() or not idx_path.is_file() or idx_path.stat().st_size > discovery.MAX_INDEX:
+            raise ValueError("Invalid index")
+        raw = idx_path.read_bytes()
+        index_data = json.loads(raw)
+        rows = index_data["skills"]
+        if not isinstance(rows, list) or not all(isinstance(x, dict) and
+                all(isinstance(x.get(k, ""), str) for k in
+                    ("name","source","description","path","workspaceRoot")) and
+                0 < len(x.get("name", "")) <= 128 and len(x.get("description","")) <= 1024
+                for x in rows):
+            raise ValueError("Invalid skill records")
+    except (OSError, ValueError, KeyError, TypeError, RecursionError):
+        index_data = None
     profile_data = load_json_safe(prof_path)
     catalog_data = load_json_safe(cat_path)
 
@@ -447,9 +494,18 @@ def query_all(
         active_ws,
         include_all_workspaces=include_all_workspaces,
     )
-    matched_skills, query_tokens = rank_skills(eligible_skills, query_text, top)
 
     expanded_tokens = tokenize_text(query_text, expand_synonyms=True, unique=True)
+    cache = None
+    if use_cache and index_data:
+        cache = discovery.read_cache(idx_path, raw, len(raw_skills), expanded_tokens)
+    prepared = (*cache, {id(sk): i for i, sk in enumerate(raw_skills)}) if cache else None
+    coverage = {}
+    ranked, query_tokens = rank_skills(eligible_skills, query_text, len(eligible_skills),
+                                       prepared=prepared, coverage=coverage)
+    matched_skills = discovery.select(ranked, mode, top, coverage)
+    if profile_data and not isinstance(profile_data.get("runtimes", []), list):
+        profile_data = None
     runtimes = {str(r).lower() for r in (profile_data or {}).get("runtimes", [])}
 
     matched_tools: list[dict[str, Any]] = []
@@ -461,7 +517,9 @@ def query_all(
             ok, fit_note = fits_machine(tool, profile_data)
             if not ok:
                 continue
-            sc = score_tool(tool, expanded_tokens, runtimes)
+            if not isinstance(tool.get("tags"),list) or not isinstance(tool.get("id"), str):
+                continue
+            sc = score_tool(tool, query_tokens, runtimes)
             if sc > 0:
                 scored_tools.append((sc, fit_note, tool))
         scored_tools.sort(key=lambda item: (-item[0], str(item[2].get("name", "")).lower()))
@@ -481,6 +539,10 @@ def query_all(
         ]
 
     return {
+        "mode": mode,
+        "review": discovery.review_flags(query_text),
+        "cache": "hit" if cache else ("miss" if use_cache else "off"),
+        "omitted": len(ranked) > len(matched_skills),
         "query": query_text,
         "tokens": query_tokens,
         "indexPresent": index_data is not None,
@@ -492,64 +554,50 @@ def query_all(
     }
 
 
-def main() -> int:
+def add_query_options(parser):
+    home = pathlib.Path.home() / ".autofind"
+    parser.add_argument("query", nargs="+", help="Short non-sensitive task keywords")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--mode", choices=discovery.MODES, default="balanced")
+    for mode in discovery.MODES:
+        group.add_argument("--"+mode, dest="mode", action="store_const", const=mode)
+    parser.add_argument("--top", type=int, help="Explicit top N, bypass adaptive truncation (1–100)")
+    parser.add_argument("--tools", type=int, help="Catalog suggestions (0–5)")
+    parser.add_argument("--workspace", type=pathlib.Path, help="Current workspace")
+    parser.add_argument("--all-workspaces", action="store_true", help="Explicit cross-project search")
+    parser.add_argument("--index", type=pathlib.Path, default=home / "local-index.json")
+    parser.add_argument("--profile", type=pathlib.Path, default=home / "machine-profile.json")
+    parser.add_argument("--catalog", type=pathlib.Path, default=home / "catalog.json")
+    parser.add_argument("--stats", action="store_true", help="Measure output before stats")
+    parser.add_argument("--no-cache", action="store_true")
+    display = parser.add_mutually_exclusive_group()
+    display.add_argument("--json", action="store_true", help="Full structured metadata including paths")
+    display.add_argument("--details", action="store_true", help="Show paths and metadata")
+
+
+def run_query(args, parser):
+    task = " ".join(args.query).strip()
+    if not task or len(task) > 2048 or len(tokenize_text(task)) > 128:
+        parser.error("Use 1–2048 characters and up to 128 search terms")
+    if args.top is not None and not 1 <= args.top <= 100:
+        parser.error("--top must be 1–100")
+    if args.tools is not None and not 0 <= args.tools <= 5:
+        parser.error("--tools must be 0–5")
+    result = query_all(task, top=args.top, tools_limit=args.tools, index_path=args.index,
+                       profile_path=args.profile, catalog_path=args.catalog, workspace_dir=args.workspace,
+                       include_all_workspaces=args.all_workspaces, mode=args.mode, use_cache=not args.no_cache)
+    if not (args.details or args.json or args.top or args.tools is not None):
+        discovery.fit_summary(result, args.mode)
+    output = discovery.serialize(result, args.mode, details=args.details, as_json=args.json, stats=args.stats)
+    sys.stdout.buffer.write(output.encode("utf-8"))
+    return 0 if result["indexPresent"] else 2
+
+
+def main():
     configure_stdio()
-    autofind_dir = pathlib.Path.home() / ".autofind"
-    parser = argparse.ArgumentParser(description="BM25 + synonym matcher for local/vault skills.")
-    parser.add_argument("query", nargs="+", help="Task description or search keywords.")
-    parser.add_argument("--top", type=int, default=15, help="Max skills to print (default: 15).")
-    parser.add_argument("--tools", type=int, default=3, help="Max catalog tools to print (default: 3).")
-    parser.add_argument("--workspace", type=pathlib.Path, default=None, help="Active project directory for workspace skill scoping.")
-    parser.add_argument("--all-workspaces", action="store_true", help="Include skills from all registered workspaces.")
-    parser.add_argument("--index", type=pathlib.Path, default=autofind_dir / "local-index.json")
-    parser.add_argument("--profile", type=pathlib.Path, default=autofind_dir / "machine-profile.json")
-    parser.add_argument("--catalog", type=pathlib.Path, default=autofind_dir / "catalog.json")
-    parser.add_argument("--json", action="store_true", help="Emit JSON instead of compact text.")
-    args = parser.parse_args()
-
-    result = query_all(
-        " ".join(args.query).strip(),
-        top=args.top,
-        tools_limit=args.tools,
-        index_path=args.index,
-        profile_path=args.profile,
-        catalog_path=args.catalog,
-        workspace_dir=args.workspace,
-        include_all_workspaces=args.all_workspaces,
-    )
-
-    if args.json:
-        print(json.dumps(result, indent=2))
-        return 0
-
-    pal = get_palette(sys.stdout)
-    print(f"{pal.brand(f'{APP_SYMBOL} {APP_NAME}')} {pal.dim(f'v{VERSION}')} {pal.dim('·')} query")
-    print(f"{pal.dim('Tokens:')} {', '.join(result['tokens']) if result['tokens'] else '(none)'}")
-    if not result["indexPresent"]:
-        print(pal.warn("Index missing: Run `python ~/.autofind/scripts/build_index.py` first."))
-    else:
-        skills = result["skills"]
-        print(f"{pal.bold('Indexed:')} {result['totalIndexed']} | {pal.bold('Matches:')} {len(skills)}")
-        for item in skills:
-            score_tag = pal.accent(f"[{item['score']}]")
-            src_tag = pal.dim(f"({item['source']})")
-            print(f"  - {pal.bold(item['name'])} {src_tag} {score_tag}: {item['description']} -> {item['path']}")
-
-    prof = result["profile"]
-    if prof:
-        print(
-            f"{pal.dim('Machine:')} {prof.get('os')}/{prof.get('arch')} · "
-            f"RAM {prof.get('ramGB')} GB · Free {prof.get('freeDiskGB')} GB · "
-            f"Runtimes {','.join(prof.get('runtimes', []))}"
-        )
-    if result["catalogCandidates"]:
-        print(f"{pal.bold('Free upgrades')} ({len(result['catalogCandidates'])}):")
-        for t in result["catalogCandidates"]:
-            print(
-                f"  - {pal.bold(t['name'])} ({t['kind']}, ~{t['approxSizeMB']}MB, {t['fitNote']}): "
-                f"{t['solvesGap']} | {pal.accent(t['installHint'])}"
-            )
-    return 0
+    parser = argparse.ArgumentParser(description="Search local skills")
+    add_query_options(parser)
+    return run_query(parser.parse_args(), parser)
 
 
 if __name__ == "__main__":
