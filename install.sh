@@ -11,6 +11,7 @@ mkdir -p "$VAULT_DIR" "$SCRIPTS_DEST"
 cp -f "$REPO_ROOT/catalog.json" "$AUTOFIND_HOME/catalog.json"
 cp -f "$REPO_ROOT/scripts/build_index.py" "$SCRIPTS_DEST/build_index.py"
 cp -f "$REPO_ROOT/scripts/machine_profile.py" "$SCRIPTS_DEST/machine_profile.py"
+cp -f "$REPO_ROOT/scripts/query_index.py" "$SCRIPTS_DEST/query_index.py"
 
 SKILL_SRC="$REPO_ROOT/.agents/skills/autofind/SKILL.md"
 RULE_SRC="$REPO_ROOT/rules/autofind-trigger.md"

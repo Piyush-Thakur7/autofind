@@ -9,7 +9,7 @@ Prompt with /autofind
         │
         ▼
 [Phase 1: Read-Only Audit]
-  ├─ Reads ~/.autofind/local-index.json (names + 1-line summaries only)
+  ├─ Runs scripts/query_index.py "<task>" (~1 KB top-10 matches, never dumps huge index)
   ├─ Checks active MCPs, plugins, subagents, & ~/.autofind/machine-profile.json
   ├─ Selects max 3 highest-signal skills + detects gaps
   └─ Prints compact Audit Card (~120 tokens)
@@ -117,10 +117,13 @@ autofind/
 ├── catalog.json                       # Curated directory of free, lightweight tools
 ├── scripts/
 │   ├── build_index.py                 # Frontmatter-only local + vault skill indexer
-│   └── machine_profile.py             # Non-identifying hardware/runtime detector
+│   ├── machine_profile.py             # Non-identifying hardware/runtime detector
+│   ├── query_index.py                 # Low-token keyword matcher (~1 KB output)
+│   └── verify.py                      # Offline self-test & schema validator
 ├── skills-vault/README.md             # Guide for unlimited custom skill storage
 ├── install.ps1 / install.sh           # Non-destructive global installers
-├── uninstall.ps1                      # Clean uninstaller
+├── uninstall.ps1 / uninstall.sh       # Clean cross-platform uninstallers
+├── .gitattributes                     # LF/CRLF line-ending enforcement
 ├── SECURITY.md                        # Security boundaries & threat model
 └── LICENSE                            # MIT
 ```
@@ -132,10 +135,24 @@ autofind/
 - **Opt-in installs only:** External tools are never installed automatically without an explicit `yes + install`.
 - See [SECURITY.md](SECURITY.md) for the full threat model.
 
-## Uninstall (Windows)
+## Uninstall
+
+### Windows
 
 ```powershell
 .\uninstall.ps1
 ```
 
-Pass `-RemoveVault` if you also want to delete `~/.autofind/`.
+### macOS / Linux
+
+```bash
+chmod +x uninstall.sh && ./uninstall.sh
+```
+
+Pass `-RemoveVault` (Windows) or `--remove-vault` (macOS/Linux) if you also want to delete `~/.autofind/`.
+
+## Verify Locally
+
+```bash
+python scripts/verify.py
+```

@@ -18,10 +18,11 @@ Execute tasks cleanly across **Antigravity, Claude Code, and Codex** with zero w
 
 Before editing files, installing tools, or reading bulky skill files:
 
-1. **Read Compact Local Metadata Only (Never bulk-read `SKILL.md` files yet):**
-   - Check `~/.autofind/local-index.json` (if present) for all locally installed skills across Antigravity (`~/.gemini/config`), Claude Code (`~/.claude`), Codex (`~/.codex`), and custom vault (`~/.autofind/vault`), including skills omitted from active prompt context by size limits.
+1. **Read Compact Local Metadata Only (Never bulk-read `SKILL.md` files or huge JSON dumps):**
+   - Run `python ~/.autofind/scripts/query_index.py "<task summary>"` (if Python and `~/.autofind/scripts/query_index.py` exist) to fetch ONLY the top 10 matching local/vault skills + spec-safe free tool candidates in ~1 KB of output.
+   - If `query_index.py` is unavailable, filter `~/.autofind/local-index.json` by keyword (never dump the entire index file into context).
    - Check current session `<skills>`, `<mcp_servers>`, `<subagents>`, installed plugins, and slash/workflow modes actually available right now. Do not invent tools that are not present.
-   - Check `~/.autofind/machine-profile.json` and `~/.autofind/catalog.json` (or repo `./catalog.json`) if available.
+   - Check `~/.autofind/machine-profile.json` and `~/.autofind/catalog.json` (or repo `./catalog.json`) if not already summarized by `query_index.py`.
 
 2. **Select the Optimal Minimal Stack:**
    - **Skills (Hard Cap: max 3):** Pick only the 1–3 highest-signal matching skills (combining built-in/system skills and indexed vault skills). Never load more than 3 `SKILL.md` files so instructions stay focused and token cost stays low.

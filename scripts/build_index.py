@@ -28,6 +28,7 @@ def is_within_root(target: pathlib.Path, root: pathlib.Path) -> bool:
 
 
 def parse_frontmatter(text: str) -> tuple[str | None, str | None]:
+    text = text.lstrip("\ufeff")
     if not text.startswith("---"):
         return None, None
     lines = text.splitlines()
@@ -90,7 +91,7 @@ def iter_skill_files(root: pathlib.Path) -> Iterable[pathlib.Path]:
             d
             for d in dirnames
             if not d.startswith(".system_generated")
-            and d not in ("node_modules", "__pycache__", ".git")
+            and d not in ("node_modules", "__pycache__", ".git", "inactive-skills")
             and not (pathlib.Path(dirpath) / d).is_symlink()
         ]
         for fname in filenames:

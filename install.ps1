@@ -18,6 +18,7 @@ New-Item -ItemType Directory -Force -Path $ScriptsDest | Out-Null
 Copy-Item -Force (Join-Path $RepoRoot 'catalog.json') (Join-Path $AutofindHome 'catalog.json')
 Copy-Item -Force (Join-Path $RepoRoot 'scripts\build_index.py') (Join-Path $ScriptsDest 'build_index.py')
 Copy-Item -Force (Join-Path $RepoRoot 'scripts\machine_profile.py') (Join-Path $ScriptsDest 'machine_profile.py')
+Copy-Item -Force (Join-Path $RepoRoot 'scripts\query_index.py') (Join-Path $ScriptsDest 'query_index.py')
 
 $SkillSrc = Join-Path $RepoRoot '.agents\skills\autofind\SKILL.md'
 $RuleSrc = Join-Path $RepoRoot 'rules\autofind-trigger.md'
@@ -58,18 +59,25 @@ if ($ForceCodex -or (Test-Path $CodexDir)) {
   $Installed += 'Codex (~/.codex)'
 }
 
-$PythonCmd = Get-Command python -ErrorAction SilentlyContinue
-if (-not $PythonCmd) {
-  $PythonCmd = Get-Command py -ErrorAction SilentlyContinue
+$PythonExe = $null
+foreach ($candidate in @('python', 'py')) {
+  $cmd = Get-Command $candidate -ErrorAction SilentlyContinue
+  if ($cmd) {
+    $null = & $cmd.Source --version 2>$null
+    if ($LASTEXITCODE -eq 0) {
+      $PythonExe = $cmd.Source
+      break
+    }
+  }
 }
 
-if ($PythonCmd) {
-  & $PythonCmd.Source (Join-Path $ScriptsDest 'machine_profile.py')
+if ($PythonExe) {
+  & $PythonExe (Join-Path $ScriptsDest 'machine_profile.py')
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-  & $PythonCmd.Source (Join-Path $ScriptsDest 'build_index.py')
+  & $PythonExe (Join-Path $ScriptsDest 'build_index.py')
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 } else {
-  Write-Warning 'Python not found on PATH; skipped machine_profile.py and build_index.py.'
+  Write-Warning 'Working Python 3 interpreter not found on PATH; skipped machine_profile.py and build_index.py.'
 }
 
 if ($Installed.Count -eq 0) {
