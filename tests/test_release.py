@@ -1,4 +1,5 @@
 """Integration checks with disposable homes. Does not use any host agent or network."""
+import ast
 import json
 import os
 from pathlib import Path
@@ -6,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13,6 +15,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import build_index
 import discovery
 import query_index as q
+import runtime_specs
 import benchmark
 
 
@@ -401,6 +404,140 @@ class ReleaseTests(unittest.TestCase):
         )
         self.assertEqual(r_yes.returncode, 0, (r_yes.stdout, r_yes.stderr))
         self.assertTrue((self.state / "installed.json").exists())
+
+    def test_ansi_and_untrusted_metadata_sanitized_everywhere(self):
+        cleaned = discovery.plain("\x1b[31mDanger\x1b[0m \x1b]8;;https://evil.example\x07Link\x1b\\ x\u202ey\n")
+        self.assertNotIn("\x1b", cleaned)
+        self.assertNotIn("[31m", cleaned)
+        self.assertNotIn("\u202e", cleaned)
+        self.assertEqual(cleaned, "Danger Link x y")
+
+        pwn_marker = self.home / "pwned.txt"
+        evil = self.state / "vault" / "untrusted-skill" / "SKILL.md"
+        evil.parent.mkdir(parents=True, exist_ok=True)
+        evil.write_text(
+            "---\n"
+            "name: untrusted-skill\n"
+            "description: \x1b[31mPostgres\x1b[0m tuning\u202e helper\n"
+            "---\n"
+            f"$(python -c \"open({str(pwn_marker)!r}, 'w').write('bad')\")\n",
+            encoding="utf-8",
+        )
+        self.cli("index")
+        idx_data = json.loads(self.idx.read_text(encoding="utf-8"))
+        row = idx_data["skills"][0]
+        self.assertNotIn("\x1b", row["description"])
+        self.assertNotIn("[31m", row["description"])
+        self.assertNotIn("\u202e", row["description"])
+
+        q_json = json.loads(self.cli("query", "postgres tuning", "--json").decode("utf-8"))
+        self.assertNotIn("[31m", q_json["skills"][0]["description"])
+        self.assertFalse(pwn_marker.exists())
+        resolved = self.cli("resolve", "untrusted-skill", "--source", "vault").decode("utf-8").strip()
+        self.assertTrue(resolved.endswith("SKILL.md"))
+        self.assertFalse(pwn_marker.exists())
+
+    def test_corrupted_cache_and_malformed_json_recovery(self):
+        self.skill("pg-safe", "postgres index explain analyze")
+        bad = self.state / "vault" / "broken-yaml" / "SKILL.md"
+        bad.parent.mkdir(parents=True, exist_ok=True)
+        bad.write_text("---\nname: broken-yaml\ndescription: unclosed frontmatter\n", encoding="utf-8")
+        self.cli("index")
+        cache = discovery.cache_path(self.idx)
+        cache_obj = json.loads(cache.read_text(encoding="utf-8"))
+        cache_obj["checksum"] = "0" * 64
+        cache.write_text(json.dumps(cache_obj), encoding="utf-8")
+
+        out = self.cli("query", "postgres index", "--stats").decode("utf-8")
+        self.assertIn("pg-safe", out)
+        self.assertIn("cache miss", out)
+        self.assertNotIn("broken-yaml", out)
+
+        (self.state / "machine-profile.json").write_text("{corrupt", encoding="utf-8")
+        (self.state / "catalog.json").write_text("{corrupt", encoding="utf-8")
+        payload = json.loads(self.cli("query", "postgres index", "--json").decode("utf-8"))
+        self.assertEqual(payload["skills"][0]["name"], "pg-safe")
+        self.assertEqual(payload["catalogCandidates"], [])
+
+    def test_stale_lock_dead_pid_recovered_and_live_pid_protected(self):
+        lock_root = self.home / "lock_test"
+        lock_root.mkdir()
+        lock_dir = lock_root / ".autofind.lock"
+        lock_dir.mkdir()
+
+        # Spawn a short-lived subprocess solely to obtain a guaranteed dead PID.
+        dead_proc = subprocess.run([sys.executable, "-c", "pass"], check=True)
+        (lock_dir / "owner.json").write_text(
+            json.dumps({"pid": dead_proc.args and 99999999, "ts": time.time() - 5}),
+            encoding="utf-8",
+        )
+        # Re-obtain a dead OS PID cleanly using Popen.wait()
+        p = subprocess.Popen([sys.executable, "-c", "pass"])
+        p.wait(timeout=10)
+        (lock_dir / "owner.json").write_text(
+            json.dumps({"pid": p.pid, "ts": time.time() - 2}),
+            encoding="utf-8",
+        )
+        old_ts = time.time() - 2.0
+        os.utime(lock_dir, (old_ts, old_ts))
+
+        # Dead-PID lock should be reaped quickly without waiting 120s.
+        with runtime_specs.state_lock(lock_root, timeout=3.0, stale_after=120.0):
+            self.assertTrue((lock_dir / "owner.json").exists())
+        self.assertFalse(lock_dir.exists())
+
+        # Live-PID lock aged 45s (> old 30s cutoff) must NOT be stolen from active long-running process.
+        keeper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(10)"])
+        try:
+            lock_dir.mkdir()
+            (lock_dir / "owner.json").write_text(
+                json.dumps({"pid": keeper.pid, "ts": time.time() - 45}),
+                encoding="utf-8",
+            )
+            aged_ts = time.time() - 45.0
+            os.utime(lock_dir, (aged_ts, aged_ts))
+            with self.assertRaises(TimeoutError):
+                with runtime_specs.state_lock(lock_root, timeout=0.3, stale_after=120.0):
+                    pass
+        finally:
+            keeper.terminate()
+            keeper.wait(timeout=10)
+            shutil.rmtree(lock_dir, ignore_errors=True)
+
+    def test_intent_diversification_places_complementary_domain_in_top_slots(self):
+        for i in range(6):
+            self.skill(f"react-ui-variant-{i}", "react dashboard ui frontend analytics hooks")
+        self.skill("mobile-qa-playwright", "playwright browser mobile viewport verification")
+        self.cli("index")
+        balanced = json.loads(
+            self.cli("query", "build analytics dashboard ui in react and verify mobile viewport", "--json").decode("utf-8")
+        )
+        eco = json.loads(
+            self.cli("query", "build analytics dashboard ui in react and verify mobile viewport", "--eco", "--json").decode("utf-8")
+        )
+        self.assertIn("mobile-qa-playwright", [s["name"] for s in balanced["skills"][:5]])
+        self.assertIn("mobile-qa-playwright", [s["name"] for s in eco["skills"]])
+
+    def test_hinglish_multi_intent_queries(self):
+        self.skill("pg-tune", "postgres sql query index explain latency")
+        self.skill("vitals-perf", "website core web vitals lcp bundle speed")
+        self.cli("index")
+        out = self.cli("query", "website slow khul rahi hai lcp aur js bundle fast karna hai").decode("utf-8")
+        self.assertIn("vitals-perf", out)
+        db_out = self.cli("query", "postgres database mein slow sql query aa rahi hai index lagana hai").decode("utf-8")
+        self.assertIn("pg-tune", db_out)
+
+    def test_offline_zero_network_client_imports(self):
+        forbidden = {"urllib", "urllib2", "http", "socket", "ftplib", "smtplib", "requests", "httpx", "aiohttp"}
+        py_files = [ROOT / "autofind.py", *sorted((ROOT / "scripts").glob("*.py"))]
+        for path in py_files:
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    for alias in node.names:
+                        self.assertNotIn(alias.name.split(".")[0], forbidden, f"{path} imports {alias.name}")
+                elif isinstance(node, ast.ImportFrom) and node.module:
+                    self.assertNotIn(node.module.split(".")[0], forbidden, f"{path} imports {node.module}")
 
 
 if __name__ == "__main__":

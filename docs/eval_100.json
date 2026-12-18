@@ -1,0 +1,215 @@
+{
+  "platform": {
+    "system": "windows",
+    "python": "3.14.3"
+  },
+  "corpusSize": 450,
+  "mode": "balanced",
+  "totalQueries": 108,
+  "relevantQueries": 93,
+  "unrelatedQueries": 15,
+  "overallRelevant": {
+    "precisionAt5": 0.2925,
+    "recallAt5": 0.9462,
+    "mrrAt5": 0.9731,
+    "meanBytes": 168.3,
+    "meanReturned": 2.08,
+    "medianMs": 4.94,
+    "p95Ms": 8.74
+  },
+  "abstention": {
+    "correct": 15,
+    "total": 15,
+    "falsePositives": []
+  },
+  "byCategory": {
+    "single": {
+      "queries": 38,
+      "precisionAt5": 0.2053,
+      "recallAt5": 1.0,
+      "mrrAt5": 1.0,
+      "meanBytes": 126.3,
+      "medianMs": 5.08,
+      "p95Ms": 7.28
+    },
+    "multi": {
+      "queries": 30,
+      "precisionAt5": 0.4333,
+      "recallAt5": 0.9889,
+      "mrrAt5": 1.0,
+      "meanBytes": 193.6,
+      "medianMs": 5.94,
+      "p95Ms": 9.01
+    },
+    "ambiguous": {
+      "queries": 12,
+      "precisionAt5": 0.2333,
+      "recallAt5": 0.6111,
+      "mrrAt5": 0.8333,
+      "meanBytes": 246.1,
+      "medianMs": 4.36,
+      "p95Ms": 7.99
+    },
+    "hinglish": {
+      "queries": 13,
+      "precisionAt5": 0.2769,
+      "recallAt5": 1.0,
+      "mrrAt5": 0.9615,
+      "meanBytes": 160.7,
+      "medianMs": 4.59,
+      "p95Ms": 10.78
+    },
+    "unrelated": {
+      "queries": 15,
+      "abstentionCorrect": 15,
+      "medianMs": 3.73,
+      "p95Ms": 6.19
+    }
+  },
+  "missesCount": 9,
+  "missesSample": [
+    {
+      "category": "multi",
+      "query": "build react ui dashboard and verify mobile browser screenshots with playwright",
+      "missed": [
+        "react-state-hooks"
+      ],
+      "returned": [
+        "playwright-mobile-e2e",
+        "chart-analytics-dashboard",
+        "nextjs-app-router"
+      ]
+    },
+    {
+      "category": "ambiguous",
+      "query": "slow database",
+      "missed": [
+        "pg-query-profiler"
+      ],
+      "returned": [
+        "mysql-schema-advisor",
+        "lighthouse-perf-audit",
+        "sqlite-local-migrations"
+      ]
+    },
+    {
+      "category": "ambiguous",
+      "query": "fix auth",
+      "missed": [
+        "threat-model-reviewer"
+      ],
+      "returned": [
+        "oauth-pkce-hardening",
+        "firebase-rules-verifier",
+        "secret-leak-scanner",
+        "eval-noise-security-python-104",
+        "eval-noise-security-python-114"
+      ]
+    },
+    {
+      "category": "ambiguous",
+      "query": "website slow",
+      "missed": [
+        "web-vitals-profiler"
+      ],
+      "returned": [
+        "lighthouse-perf-audit"
+      ]
+    },
+    {
+      "category": "ambiguous",
+      "query": "mobile check",
+      "missed": [
+        "css-responsive-grid"
+      ],
+      "returned": [
+        "playwright-mobile-e2e"
+      ]
+    },
+    {
+      "category": "ambiguous",
+      "query": "security check",
+      "missed": [
+        "cve-lockfile-audit",
+        "secret-leak-scanner",
+        "threat-model-reviewer"
+      ],
+      "returned": [
+        "eval-noise-security-python-134",
+        "eval-noise-security-python-204",
+        "eval-noise-security-python-274",
+        "eval-noise-security-python-344",
+        "eval-noise-security-python-414"
+      ]
+    },
+    {
+      "category": "ambiguous",
+      "query": "python tests",
+      "missed": [
+        "pytest-mock-fixtures"
+      ],
+      "returned": [
+        "py-ruff-typecheck",
+        "eval-noise-testing-python-106",
+        "eval-noise-testing-python-116",
+        "eval-noise-testing-python-126",
+        "eval-noise-testing-python-136"
+      ]
+    },
+    {
+      "category": "ambiguous",
+      "query": "css theme",
+      "missed": [
+        "figma-token-sync"
+      ],
+      "returned": [
+        "css-responsive-grid",
+        "nextjs-app-router"
+      ]
+    },
+    {
+      "category": "ambiguous",
+      "query": "leaked token",
+      "missed": [
+        "oauth-pkce-hardening"
+      ],
+      "returned": [
+        "secret-leak-scanner",
+        "figma-token-sync"
+      ]
+    }
+  ],
+  "beforeSummary": {
+    "overallRelevant": {
+      "precisionAt5": 0.2925,
+      "recallAt5": 0.9462,
+      "mrrAt5": 0.9677,
+      "meanBytes": 169.9,
+      "meanReturned": 2.06,
+      "medianMs": 5.65,
+      "p95Ms": 9.66
+    },
+    "abstention": {
+      "correct": 14,
+      "total": 15,
+      "falsePositives": [
+        {
+          "query": "history of mughal empire in india",
+          "skills": [],
+          "tools": [
+            "gitleaks"
+          ]
+        }
+      ]
+    },
+    "hinglish": {
+      "queries": 13,
+      "precisionAt5": 0.2769,
+      "recallAt5": 1.0,
+      "mrrAt5": 0.9231,
+      "meanBytes": 161.3,
+      "medianMs": 5.45,
+      "p95Ms": 9.37
+    }
+  }
+}

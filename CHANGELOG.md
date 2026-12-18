@@ -2,6 +2,15 @@
 
 All notable changes to `autofind` are documented in this file.
 
+## [1.4.1rc1] - 2026-12-18
+
+- Fixed intent diversification order in `discovery.select()` so complementary domain matches appear in top slots (`1..5`) ahead of redundant same-domain runner-ups and survive compact budget trimming (`16/16` held-out queries pass with `0` misses, up from `2` misses).
+- Added memory/persistence synonym expansion (`memory`, `remember`, `persist`, `persistent`, `knowledge`), unified `pytest` with testing synonyms, and added Hinglish filler stop words so mixed Hinglish/English technical prompts keep coordination focus.
+- Fixed tool catalog false-positive leakage on non-coding prompts (`15/15` clean abstention on unrelated queries, up from `14/15`).
+- Upgraded `state_lock()` (`scripts/runtime_specs.py`) with `owner.json` PID tracking, immediate dead-PID recovery, `touch_state_lock()` heartbeats, and `120s` stale protection for active long-running operations.
+- Stripped ANSI CSI/OSC escape sequences and bidi controls at index ingestion (`scripts/build_index.py`) as well as query display (`sanitize_text`).
+- Restored cross-OS CI matrix workflow (`.github/workflows/autofind-checks.yml`) and added a separate 108-query independent evaluation suite (`scripts/eval_independent.py`).
+
 ## [1.4.0] - 2026-12-18
 
 - Added adaptive shortlists with eco, balanced and deep modes, UTF-8 size reporting, and a separate estimate for model tokens.

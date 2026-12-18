@@ -12,14 +12,16 @@ import ctypes
 import json
 import os
 import pathlib
+import re
 import sys
 import tempfile
 import time
+import unicodedata
 from typing import Any, Iterator
 
 APP_NAME = "autofind"
 APP_SYMBOL = "◈"
-VERSION = "1.4.0"
+VERSION = "1.4.1rc1"
 TAGLINE = "Discover smarter. Execute better."
 CREATOR = "Piyush Singh"
 GITHUB_HANDLE = "@Piyush-Thakur7"
@@ -213,12 +215,84 @@ def check_path(path: pathlib.Path) -> pathlib.Path:
     return absolute
 
 
+_ANSI_ESCAPE_RE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\^_-])")
+
+
+def sanitize_text(value: Any, limit: int = 140) -> str:
+    """Strip ANSI escape sequences, bidi controls, and non-printable chars."""
+    cleaned = _ANSI_ESCAPE_RE.sub(" ", str(value))
+    return " ".join(
+        "".join(
+            ch if ch.isprintable() and unicodedata.category(ch) != "Cf" else " "
+            for ch in cleaned
+        ).split()
+    )[:limit]
+
+
+def _pid_alive(pid: int) -> bool | None:
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        try:
+            k32 = ctypes.windll.kernel32
+            # PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+            handle = k32.OpenProcess(0x1000, False, pid)
+            if not handle:
+                err = k32.GetLastError()
+                # 87 = invalid param (process missing), 5 = access denied (alive)
+                if err == 87:
+                    return False
+                if err == 5:
+                    return True
+                return None
+            try:
+                code = ctypes.c_ulong()
+                if k32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                    return code.value == 259  # STILL_ACTIVE
+                return None
+            finally:
+                k32.CloseHandle(handle)
+        except Exception:
+            return None
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return None
+
+
+def _remove_lock_dir(lock_dir: pathlib.Path) -> None:
+    try:
+        (lock_dir / "owner.json").unlink(missing_ok=True)
+    except OSError:
+        pass
+    os.rmdir(lock_dir)
+
+
+def touch_state_lock(state_dir: pathlib.Path) -> None:
+    """Refresh mtime of the held lock directory during long-running operations."""
+    lock_dir = state_dir / ".autofind.lock"
+    try:
+        if lock_dir.is_dir():
+            os.utime(lock_dir, None)
+    except OSError:
+        pass
+
+
 @contextlib.contextmanager
-def state_lock(state_dir: pathlib.Path, timeout: float = 10.0) -> Iterator[None]:
+def state_lock(
+    state_dir: pathlib.Path,
+    timeout: float = 10.0,
+    stale_after: float = 120.0,
+) -> Iterator[None]:
     """
     Bounded cross-platform filesystem lock (atomic os.mkdir) for mutating operations.
-    Supports child-process re-entrancy via AF_LOCKED_DIRS and clears stale >30s locks.
-    Read-only queries never acquire this lock.
+    Tracks owner PID in owner.json, supports child re-entrancy via AF_LOCKED_DIRS,
+    reaps dead-PID locks promptly, and avoids stealing active long-running locks.
     """
     target_dir = check_path(state_dir)
     target_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -237,14 +311,33 @@ def state_lock(state_dir: pathlib.Path, timeout: float = 10.0) -> Iterator[None]
     while True:
         try:
             os.mkdir(lock_dir)
+            try:
+                (lock_dir / "owner.json").write_text(
+                    json.dumps({"pid": os.getpid(), "ts": time.time()}),
+                    encoding="utf-8",
+                )
+            except OSError:
+                pass
             acquired = True
             break
         except FileExistsError:
             try:
                 age = time.time() - lock_dir.stat().st_mtime
-                if age > 30.0:
+                owner_path = lock_dir / "owner.json"
+                dead_owner = False
+                if owner_path.is_file() and not owner_path.is_symlink():
                     try:
-                        os.rmdir(lock_dir)
+                        owner = json.loads(owner_path.read_text(encoding="utf-8"))
+                        pid = owner.get("pid") if isinstance(owner, dict) else None
+                        if isinstance(pid, int) and pid > 0:
+                            alive = _pid_alive(pid)
+                            if alive is False and age > 0.5:
+                                dead_owner = True
+                    except (OSError, ValueError):
+                        pass
+                if dead_owner or age > stale_after:
+                    try:
+                        _remove_lock_dir(lock_dir)
                         continue
                     except OSError:
                         pass
@@ -265,6 +358,6 @@ def state_lock(state_dir: pathlib.Path, timeout: float = 10.0) -> Iterator[None]
             os.environ.pop("AF_LOCKED_DIRS", None)
         if acquired:
             try:
-                os.rmdir(lock_dir)
+                _remove_lock_dir(lock_dir)
             except OSError:
                 pass

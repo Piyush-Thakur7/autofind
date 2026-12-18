@@ -21,7 +21,7 @@ SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from runtime_specs import atomic_write_json, linked, check_path, state_lock  # noqa: E402
+from runtime_specs import atomic_write_json, linked, check_path, sanitize_text, state_lock, touch_state_lock  # noqa: E402
 
 MAX_SKILL_BYTES = 64 * 1024
 MAX_HEADER_BYTES = 24 * 1024
@@ -162,10 +162,10 @@ def parse_frontmatter(text: str) -> tuple[str | None, str | None]:
                 if val:
                     desc_parts.append(val)
 
-    desc = re.sub(r"\s+", " ", " ".join(desc_parts)).strip()
-    if len(desc) > MAX_DESC_CHARS:
-        desc = desc[: MAX_DESC_CHARS - 3].rstrip() + "..."
-    return name, (desc or None)
+    desc = sanitize_text(" ".join(desc_parts), limit=MAX_DESC_CHARS)
+    if name is not None:
+        name = sanitize_text(name, limit=96)
+    return (name or None), (desc or None)
 
 
 def read_frontmatter_header(path: pathlib.Path) -> str:
@@ -361,7 +361,9 @@ def main() -> int:
 
         # Deduplicate by (name.lower(), workspaceRoot.lower()) keeping highest-priority source
         deduped: dict[tuple[str, str], dict[str, str]] = {}
-        for root, source, ws_root in roots:
+        for root_idx, (root, source, ws_root) in enumerate(roots):
+            if root_idx and root_idx % 5 == 0:
+                touch_state_lock(lock_root)
             for item in scan_root(root, source, workspace_root=ws_root):
                 key = (item["name"].lower(), os.path.normcase(item.get("workspaceRoot", "")))
                 existing = deduped.get(key)

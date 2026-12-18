@@ -9,7 +9,7 @@ import re
 import unicodedata
 from typing import Any
 
-from runtime_specs import VERSION, atomic_write_json
+from runtime_specs import VERSION, atomic_write_json, sanitize_text
 
 # candidate count, score fraction, suggestions, UTF-8 shortlist byte target
 MODES = {"eco": (4, .55, 1, 360), "balanced": (8, .35, 2, 720),
@@ -18,9 +18,8 @@ MAX_INDEX = 64 * 1024 * 1024
 
 
 def plain(value, limit=140):
-    """Remove terminal, line and bidi controls from external metadata."""
-    return " ".join("".join(c if c.isprintable() and unicodedata.category(c) != "Cf"
-                            else " " for c in str(value)).split())[:limit]
+    """Remove terminal, line, ANSI escape, and bidi controls from external metadata."""
+    return sanitize_text(value, limit=limit)
 
 
 def cache_path(path):
@@ -99,8 +98,15 @@ def select(ranked, mode, top, coverage):
         elif (item["score"] >= threshold or
               (mode == "balanced" and (matched or related) and gap and item["score"] >= .15 * best)):
             other.append(item)
-    keep = {item["name"] for item in (first[:limit] + other[:max(0, limit-len(first))])}
-    return [item for item in ranked if item["name"] in keep]
+    # Keep complementary concept coverers ahead of redundant runner-ups so distinct
+    # intents remain visible in the top slots and survive compact tail trimming.
+    ordered: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for item in first[:limit] + other[:max(0, limit - len(first))]:
+        if item["name"] not in seen:
+            seen.add(item["name"])
+            ordered.append(item)
+    return ordered[:limit]
 
 
 # Reminders only. The host decides permissions using the actual planned operations.
