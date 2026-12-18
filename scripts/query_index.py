@@ -133,6 +133,7 @@ GENERIC_ACTION_TERMS = {
     "debug",
     "fix",
     "improve",
+    "investigate",
     "make",
     "manage",
     "optimize",
@@ -142,6 +143,28 @@ GENERIC_ACTION_TERMS = {
     "test",
     "update",
     "write",
+}
+
+# Generic nouns that appear across unrelated domains and should not let single-noun
+# matches outrank real domain skills.
+GENERIC_NOUN_TERMS = {
+    "across",
+    "app",
+    "apps",
+    "device",
+    "devices",
+    "experience",
+    "file",
+    "files",
+    "project",
+    "projects",
+    "reading",
+    "system",
+    "systems",
+    "task",
+    "tasks",
+    "tool",
+    "tools",
 }
 
 # Technical keywords whose trailing letters look like English inflections (-s/-es)
@@ -191,13 +214,14 @@ SYNONYM_GROUPS = [
     {"db", "database", "sql", "postgres", "postgresql", "mysql", "sqlite"},
     {"fe", "frontend", "react", "nextjs", "vue", "html", "css", "tailwind"},
     {"ui", "ux", "design", "figma", "layout", "a11y", "accessibility", "contrast"},
-    {"perf", "performance", "lighthouse", "vitals", "speed", "bundle"},
+    {"perf", "performance", "lighthouse", "vitals", "speed", "bundle", "slow", "slowly"},
+    {"leak", "freeze", "freezing", "hang", "oom", "heap", "lag"},
     {"sec", "security", "auth", "oauth", "vulnerability", "secret", "secrets"},
     {"ci", "cicd", "github", "workflow", "actions"},
     {"py", "python", "ruff", "uv", "pytest", "fastapi"},
     {"k8s", "kubernetes", "docker", "container"},
     {"api", "rest", "endpoint", "http", "backend"},
-    {"test", "testing", "pytest", "playwright", "qa", "e2e", "browser"},
+    {"test", "testing", "pytest", "playwright", "qa", "e2e", "browser", "mobile", "responsive"},
     {"docs", "documentation", "guide", "reference"},
     {"memory", "remember", "persist", "persistent", "knowledge"},
 ]
@@ -205,7 +229,7 @@ SYNONYM_GROUPS = [
 SYNONYM_MAP: dict[str, set[str]] = {}
 for _group in SYNONYM_GROUPS:
     for _word in _group:
-        SYNONYM_MAP[_word] = set(_group) - {_word}
+        SYNONYM_MAP.setdefault(_word, set()).update(_group - {_word})
 
 
 def light_stem(word: str) -> str:
@@ -285,7 +309,12 @@ def extract_query_concepts(query_text: str) -> list[tuple[set[str], set[str], bo
                     syns.add(syn)
                     syns.add(light_stem(syn))
             syns -= exact
-            is_generic = part in GENERIC_ACTION_TERMS or stem in GENERIC_ACTION_TERMS
+            is_generic = (
+                part in GENERIC_ACTION_TERMS
+                or stem in GENERIC_ACTION_TERMS
+                or part in GENERIC_NOUN_TERMS
+                or stem in GENERIC_NOUN_TERMS
+            )
             concepts.append((exact, syns, is_generic))
     return concepts
 
@@ -387,12 +416,17 @@ def rank_skills(skills: list[dict[str, Any]], query_text: str, top_n: int, *, pr
             if doc_freq == 0:
                 continue
             idf = math.log(1.0 + (n_docs - doc_freq + 0.5) / (doc_freq + 0.5))
-            is_generic = qtok in GENERIC_ACTION_TERMS
-            q_weight = (0.45 if is_generic else 1.0) if qtok in raw_set else 0.45
+            is_generic_noun = qtok in GENERIC_NOUN_TERMS
+            is_generic_verb = qtok in GENERIC_ACTION_TERMS
+            if qtok in raw_set:
+                q_weight = 0.12 if is_generic_noun else (0.45 if is_generic_verb else 1.0)
+            else:
+                q_weight = 0.45
 
             ntf = name_tf.get(qtok, 0)
             if ntf > 0:
-                score += q_weight * 3.5 * idf * (1.0 + 0.25 * (ntf - 1))
+                name_mult = 0.5 if is_generic_noun else 3.5
+                score += q_weight * name_mult * idf * (1.0 + 0.25 * (ntf - 1))
 
             dtf = desc_tf.get(qtok, 0)
             if dtf > 0:

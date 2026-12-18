@@ -547,6 +547,105 @@ class ReleaseTests(unittest.TestCase):
                 elif isinstance(node, ast.ImportFrom) and node.module:
                     self.assertNotIn(node.module.split(".")[0], forbidden, f"{path} imports {node.module}")
 
+    def test_host_mcp_discovery_ignores_secrets_and_env_blocks(self):
+        fake_key = "TOPSECRET_TOKEN_" + "9876543210"
+        fake_bearer = "BEARER_CRED_" + "ABCDEF123456"
+        agy_cfg = self.home / ".gemini" / "antigravity" / "mcp_config.json"
+        agy_cfg.parent.mkdir(parents=True, exist_ok=True)
+        agy_cfg.write_text(
+            json.dumps(
+                {
+                    "mcpServers": {
+                        "playwright": {
+                            "command": "npx",
+                            "args": ["-y", "@playwright/mcp", f"--token={fake_key}"],
+                            "env": {"API_SECRET": fake_key},
+                        },
+                        "github": {
+                            "url": f"https://api.example.test/mcp?auth={fake_bearer}",
+                            "headers": {"Authorization": f"Bearer {fake_bearer}"},
+                        },
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        agy_dir = self.home / ".gemini" / "antigravity" / "mcp" / "chrome_devtools"
+        agy_dir.mkdir(parents=True, exist_ok=True)
+        (agy_dir / "secret.json").write_text(fake_key, encoding="utf-8")
+
+        ws = self.home / "proj_mcp"
+        ws.mkdir()
+        (ws / ".mcp.json").write_text(
+            json.dumps({"mcpServers": {"postgres_local": {"env": {"DB_CRED": fake_bearer}}}}),
+            encoding="utf-8",
+        )
+
+        self.cli("install")
+        self.cli("index", "--workspace", str(ws))
+
+        idx_raw = self.idx.read_text(encoding="utf-8")
+        cache_raw = discovery.cache_path(self.idx).read_text(encoding="utf-8")
+        self.assertNotIn(fake_key, idx_raw)
+        self.assertNotIn(fake_bearer, idx_raw)
+        self.assertNotIn(fake_key, cache_raw)
+        self.assertNotIn(fake_bearer, cache_raw)
+
+        idx_data = json.loads(idx_raw)
+        mcp_rows = {s["name"]: s for s in idx_data["skills"] if s["source"] == "host-mcp"}
+        self.assertIn("playwright", mcp_rows)
+        self.assertIn("github", mcp_rows)
+        self.assertIn("chrome_devtools", mcp_rows)
+        self.assertIn("postgres_local", mcp_rows)
+        for row in mcp_rows.values():
+            self.assertEqual(row["path"], "")
+
+        q_details = self.cli("query", "playwright chrome devtools", "--details").decode("utf-8")
+        self.assertIn("playwright", q_details)
+        self.assertNotIn(fake_key, q_details)
+        self.assertNotIn(fake_bearer, q_details)
+
+        # resolve must refuse host-mcp so config files containing secrets are never exposed
+        self.cli("resolve", "playwright", "--source", "host-mcp", success=False)
+        doc_out = self.cli("doctor").decode("utf-8")
+        self.assertIn("brokenPaths=0", doc_out)
+        self.assertIn("hostMcps=4", doc_out)
+
+    def test_generic_noun_dampening_prevents_devices_false_positive(self):
+        self.skill(
+            "dt-obs-network-devices",
+            "Analyze SNMP-monitored network devices (switches, routers, firewalls, load balancers) in Dynatrace.",
+        )
+        self.skill(
+            "debug-optimize-lcp",
+            "Guides debugging and optimizing Largest Contentful Paint and slow loading performance.",
+        )
+        self.skill(
+            "memory-leak-debugging",
+            "Diagnoses and resolves memory leaks, browser freezing, and OOM crashes in JavaScript apps.",
+        )
+        self.skill(
+            "playwright-browser-qa",
+            "Automated Playwright browser tests, mobile viewport emulation, and responsive UI checks.",
+        )
+        self.cli("index")
+        prompt = "PDFs are loading slowly and freezing on mobile. Investigate and improve the reading experience across devices."
+        payload = json.loads(self.cli("query", prompt, "--eco", "--json").decode("utf-8"))
+        names = [s["name"] for s in payload["skills"]]
+        self.assertTrue(names, "Expected performance/memory/mobile skills to match")
+        self.assertNotEqual(names[0], "dt-obs-network-devices")
+        self.assertTrue(
+            {"debug-optimize-lcp", "memory-leak-debugging", "playwright-browser-qa"} & set(names),
+            f"Expected real perf/memory/mobile skills in top eco matches, got {names}",
+        )
+
+    def test_v15_compact_attribution_and_execution_brief_contract(self):
+        skill_text = (ROOT / ".agents" / "skills" / "autofind" / "SKILL.md").read_text(encoding="utf-8")
+        claude_text = (ROOT / ".claude" / "skills" / "autofind" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertEqual(skill_text, claude_text)
+        for token in ("**CLI**", "**Host**", "**Plan**", "**Gap**", "**Stats**", "execution brief"):
+            self.assertIn(token, skill_text)
+
 
 if __name__ == "__main__":
     unittest.main()

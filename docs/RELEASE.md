@@ -1,4 +1,4 @@
-# Release checklist for 1.4.1
+# Release checklist for 1.5.0
 
 Base commit [c4ffb07](https://github.com/Piyush-Thakur7/autofind/commit/c4ffb07b8e70ab17ce54484340a611d913d767dd). The source bundle is a standalone distribution of the relevant program, integration, documentation and test files. Use the patch in an existing checkout to retain the rest of the repository.
 

@@ -2,6 +2,13 @@
 
 All notable changes to `autofind` are documented in this file.
 
+## [1.5.0] - 2026-12-18
+
+- **Ultra-Compact Phase 1 Card + CLI vs Host Attribution (`.agents/skills/autofind/SKILL.md`, `.claude/skills/autofind/SKILL.md`):** Tightened default Phase 1 audit to 6–7 short lines separating `CLI` discoveries from `Host` MCPs/browser/subagents/actions, with full rationale, paths, specs, and refined execution brief preview behind `details`.
+- **Refined Execution Brief (Phase 3):** Added explicit execution-brief assembly on `yes` combining refined objective, approved `resolve`-verified skills, host MCPs/browser/subagents, and verification checks before editing.
+- **Zero-Secret Host MCP Discovery (`scripts/build_index.py`, `scripts/autofind_cli.py`, `scripts/discovery.py`):** Added read-only discovery of connected host MCP server names from `~/.gemini/antigravity/mcp_config.json`, `~/.gemini/antigravity/mcp/`, `~/.claude.json`, and workspace `.mcp.json` under `source: "host-mcp"` (strict allowlist of server keys only; never reads or stores env blocks, headers, args, URLs, or credentials, and `resolve` refuses `host-mcp`).
+- **Generic-Noun Ranking Dampening (`scripts/query_index.py`):** Dampened generic nouns (`devices`, `device`, `app`, `files`, `system`, `tool`, `reading`, `experience`, `across`) and expanded general performance/freeze/mobile synonyms so unrelated single-noun hits (e.g. `dt-obs-network-devices`) no longer outrank performance, memory, or mobile QA skills.
+
 ## [1.4.1] - 2026-12-18
 
 - Fixed intent diversification order in `discovery.select()` so complementary domain matches appear in top slots (`1..5`) ahead of redundant same-domain runner-ups and survive compact budget trimming (`16/16` held-out queries pass with `0` misses, up from `2` misses).

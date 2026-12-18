@@ -100,8 +100,12 @@ def cmd_doctor(home_dir: pathlib.Path, autofind_dir: pathlib.Path) -> int:
             data = json.loads(index_path.read_text(encoding="utf-8"))
             skills = data.get("skills", [])
             broken: list[tuple[str, str]] = []
+            host_mcps = 0
             for s in skills:
                 if not isinstance(s, dict):
+                    continue
+                if s.get("source") == "host-mcp":
+                    host_mcps += 1
                     continue
                 p_str = str(s.get("path", ""))
                 if not p_str or not pathlib.Path(p_str).exists():
@@ -110,8 +114,8 @@ def cmd_doctor(home_dir: pathlib.Path, autofind_dir: pathlib.Path) -> int:
             indexed_at = data.get("indexedAt", "unknown")
             badge = pal.warn("[WARN]") if broken else pal.ok("[OK]")
             print(
-                f"  {badge} {'Skill Index':<26} {len(skills)} skills "
-                f"(indexedAt={indexed_at}, workspaces={len(workspaces)}, brokenPaths={len(broken)})"
+                f"  {badge} {'Skill Index':<26} {len(skills)} entries "
+                f"(indexedAt={indexed_at}, hostMcps={host_mcps}, workspaces={len(workspaces)}, brokenPaths={len(broken)})"
             )
             if broken:
                 for bname, bpath in broken[:5]:

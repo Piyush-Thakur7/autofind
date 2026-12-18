@@ -138,7 +138,9 @@ def summary(result, mode, details=False):
         name, source = plain(item["name"], 96), plain(item["source"], 36)
         line = f"{name} [{source}]"
         if details:
-            line += f" {item['score']} · {plain(item['description'])}\n  {plain(item['path'], 2048)}"
+            line += f" {item['score']} · {plain(item['description'])}"
+            if item.get("path"):
+                line += f"\n  {plain(item['path'], 2048)}"
         lines.append(line)
     if tools:
         lines.append("Check availability: " + ", ".join(plain(t["id"], 48) for t in tools))

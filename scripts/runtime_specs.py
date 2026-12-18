@@ -21,7 +21,7 @@ from typing import Any, Iterator
 
 APP_NAME = "autofind"
 APP_SYMBOL = "◈"
-VERSION = "1.4.1"
+VERSION = "1.5.0"
 TAGLINE = "Discover smarter. Execute better."
 CREATOR = "Piyush Singh"
 GITHUB_HANDLE = "@Piyush-Thakur7"

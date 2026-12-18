@@ -24,6 +24,7 @@ if str(SCRIPTS_DIR) not in sys.path:
 from runtime_specs import atomic_write_json, linked, check_path, sanitize_text, state_lock, touch_state_lock  # noqa: E402
 
 MAX_SKILL_BYTES = 64 * 1024
+MAX_MCP_CONFIG_BYTES = 1024 * 1024
 MAX_HEADER_BYTES = 24 * 1024
 MAX_HEADER_LINE_BYTES = 4 * 1024
 MAX_HEADER_LINES = 320
@@ -40,7 +41,16 @@ SOURCE_PRIORITY: dict[str, int] = {
     "codex-skill": 7,
     "antigravity-plugin": 8,
     "antigravity-builtin": 9,
+    "host-mcp": 10,
 }
+
+HOST_MCP_CONFIGS: tuple[str, ...] = (
+    ".gemini/antigravity/mcp_config.json",
+    ".claude.json",
+)
+HOST_MCP_DIRS: tuple[str, ...] = (
+    ".gemini/antigravity/mcp",
+)
 
 
 HOME_ROOTS = {
@@ -244,6 +254,73 @@ def scan_root(
     return entries
 
 
+def _make_mcp_entry(raw_name: str, *, workspace_root: pathlib.Path | None = None) -> dict[str, str] | None:
+    name = sanitize_text(raw_name, limit=96)
+    if not re.fullmatch(r"[\w][\w.:+-]{0,95}", name) or name.casefold() == "autofind":
+        return None
+    label = sanitize_text(re.sub(r"[_-]+", " ", name), limit=96)
+    item: dict[str, str] = {
+        "name": name,
+        "source": "host-mcp",
+        "description": f"Connected host MCP server ({label})",
+        "path": "",
+    }
+    if workspace_root is not None:
+        item["workspaceRoot"] = str(workspace_root.resolve())
+    return item
+
+
+def scan_host_mcp_config(
+    cfg_path: pathlib.Path,
+    *,
+    workspace_root: pathlib.Path | None = None,
+) -> list[dict[str, str]]:
+    """
+    Zero-secret allowlist reader: extracts ONLY mcpServers key names.
+    Never reads, logs, or stores env blocks, headers, args, URLs, or credentials.
+    """
+    try:
+        check_path(cfg_path)
+        info = cfg_path.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_MCP_CONFIG_BYTES or info.st_nlink != 1:
+            return []
+        data = json.loads(cfg_path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError, UnicodeError):
+        return []
+    if not isinstance(data, dict):
+        return []
+    servers = data.get("mcpServers")
+    if not isinstance(servers, dict):
+        return []
+    entries: list[dict[str, str]] = []
+    for key in sorted(servers.keys()):
+        if isinstance(key, str):
+            entry = _make_mcp_entry(key, workspace_root=workspace_root)
+            if entry is not None:
+                entries.append(entry)
+    return entries
+
+
+def scan_host_mcp_dir(mcp_dir: pathlib.Path) -> list[dict[str, str]]:
+    """List only non-symlinked immediate MCP server folder names; never read files inside."""
+    try:
+        check_path(mcp_dir)
+        if not mcp_dir.is_dir():
+            return []
+    except (OSError, ValueError):
+        return []
+    entries: list[dict[str, str]] = []
+    try:
+        for child in sorted(mcp_dir.iterdir()):
+            if not linked(child) and child.is_dir():
+                entry = _make_mcp_entry(child.name)
+                if entry is not None:
+                    entries.append(entry)
+    except OSError:
+        return entries
+    return entries
+
+
 def load_and_update_workspaces(
     workspaces_file: pathlib.Path | None,
     new_workspace: pathlib.Path | None,
@@ -361,10 +438,8 @@ def main() -> int:
 
         # Deduplicate by (name.lower(), workspaceRoot.lower()) keeping highest-priority source
         deduped: dict[tuple[str, str], dict[str, str]] = {}
-        for root_idx, (root, source, ws_root) in enumerate(roots):
-            if root_idx and root_idx % 5 == 0:
-                touch_state_lock(lock_root)
-            for item in scan_root(root, source, workspace_root=ws_root):
+        def _merge_items(items: Iterable[dict[str, str]]) -> None:
+            for item in items:
                 key = (item["name"].lower(), os.path.normcase(item.get("workspaceRoot", "")))
                 existing = deduped.get(key)
                 if existing is None:
@@ -374,6 +449,19 @@ def main() -> int:
                     old_prio = SOURCE_PRIORITY.get(existing["source"], 99)
                     if new_prio < old_prio:
                         deduped[key] = item
+
+        for root_idx, (root, source, ws_root) in enumerate(roots):
+            if root_idx and root_idx % 5 == 0:
+                touch_state_lock(lock_root)
+            _merge_items(scan_root(root, source, workspace_root=ws_root))
+
+        if not args.no_home:
+            for rel_cfg in HOST_MCP_CONFIGS:
+                _merge_items(scan_host_mcp_config(home / rel_cfg))
+            for rel_dir in HOST_MCP_DIRS:
+                _merge_items(scan_host_mcp_dir(home / rel_dir))
+        for ws in active_workspaces:
+            _merge_items(scan_host_mcp_config(ws / ".mcp.json", workspace_root=ws))
 
         all_entries = sorted(deduped.values(), key=lambda x: (x["source"], x["name"].lower()))
         payload = {

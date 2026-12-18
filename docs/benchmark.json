@@ -10,149 +10,149 @@
   "scales": {
     "420": {
       "indexBytes": 108321,
-      "cacheBytes": 74177,
+      "cacheBytes": 74174,
       "fixed15Json": {
         "precisionAt5": 0.25,
         "recallAt5": 1.0,
         "mrrAt5": 0.9766,
-        "meanBytes": 3737.7812,
-        "meanReturned": 9.4688,
-        "medianMs": 4.97,
-        "p95Ms": 7.52
+        "meanBytes": 3770.6562,
+        "meanReturned": 9.5938,
+        "medianMs": 5.21,
+        "p95Ms": 8.11
       },
       "eco": {
         "precisionAt5": 0.2188,
         "recallAt5": 0.9219,
         "mrrAt5": 0.9844,
-        "meanBytes": 139.0938,
-        "meanReturned": 1.4062,
-        "medianMs": 5.2,
-        "p95Ms": 7.87
+        "meanBytes": 139.9688,
+        "meanReturned": 1.4375,
+        "medianMs": 5.03,
+        "p95Ms": 7.63
       },
       "balanced": {
         "precisionAt5": 0.25,
         "recallAt5": 1.0,
         "mrrAt5": 0.9844,
-        "meanBytes": 160.8438,
-        "meanReturned": 1.8125,
-        "medianMs": 5.09,
-        "p95Ms": 8.69
+        "meanBytes": 165.875,
+        "meanReturned": 1.875,
+        "medianMs": 5.22,
+        "p95Ms": 7.97
       },
       "deep": {
         "precisionAt5": 0.25,
         "recallAt5": 1.0,
         "mrrAt5": 0.9766,
-        "meanBytes": 590.9688,
-        "meanReturned": 11.9688,
-        "medianMs": 5.41,
-        "p95Ms": 8.48
+        "meanBytes": 594.625,
+        "meanReturned": 12.0938,
+        "medianMs": 6.28,
+        "p95Ms": 14.39
       },
       "balancedNoCache": {
         "precisionAt5": 0.25,
         "recallAt5": 1.0,
         "mrrAt5": 0.9844,
-        "meanBytes": 160.8438,
-        "meanReturned": 1.8125,
+        "meanBytes": 165.875,
+        "meanReturned": 1.875,
         "medianMs": 17.17,
-        "p95Ms": 19.4
+        "p95Ms": 19.1
       }
     },
     "1000": {
       "indexBytes": 258655,
-      "cacheBytes": 170457,
+      "cacheBytes": 170454,
       "fixed15Json": {
         "precisionAt5": 0.25,
         "recallAt5": 1.0,
         "mrrAt5": 0.9792,
-        "meanBytes": 3761.7812,
-        "meanReturned": 9.5625,
-        "medianMs": 8.67,
-        "p95Ms": 14.56
+        "meanBytes": 3794.1875,
+        "meanReturned": 9.6875,
+        "medianMs": 8.92,
+        "p95Ms": 15.13
       },
       "eco": {
         "precisionAt5": 0.2188,
         "recallAt5": 0.9219,
         "mrrAt5": 0.9844,
-        "meanBytes": 139.9688,
-        "meanReturned": 1.4375,
-        "medianMs": 9.62,
-        "p95Ms": 15.88
+        "meanBytes": 140.8438,
+        "meanReturned": 1.4688,
+        "medianMs": 9.09,
+        "p95Ms": 16.54
       },
       "balanced": {
         "precisionAt5": 0.25,
         "recallAt5": 1.0,
         "mrrAt5": 0.9844,
-        "meanBytes": 164.125,
-        "meanReturned": 1.875,
-        "medianMs": 9.37,
-        "p95Ms": 12.84
+        "meanBytes": 169.1562,
+        "meanReturned": 1.9375,
+        "medianMs": 9.12,
+        "p95Ms": 15.82
       },
       "deep": {
         "precisionAt5": 0.25,
         "recallAt5": 1.0,
         "mrrAt5": 0.9792,
-        "meanBytes": 592.8438,
-        "meanReturned": 12.0625,
-        "medianMs": 9.12,
-        "p95Ms": 14.63
+        "meanBytes": 595.9062,
+        "meanReturned": 12.1875,
+        "medianMs": 9.27,
+        "p95Ms": 17.67
       },
       "balancedNoCache": {
         "precisionAt5": 0.25,
         "recallAt5": 1.0,
         "mrrAt5": 0.9844,
-        "meanBytes": 164.125,
-        "meanReturned": 1.875,
-        "medianMs": 37.66,
-        "p95Ms": 41.64
+        "meanBytes": 169.1562,
+        "meanReturned": 1.9375,
+        "medianMs": 37.67,
+        "p95Ms": 41.34
       }
     },
     "5000": {
       "indexBytes": 1303392,
-      "cacheBytes": 899221,
+      "cacheBytes": 899218,
       "fixed15Json": {
         "precisionAt5": 0.25,
         "recallAt5": 1.0,
         "mrrAt5": 0.9792,
-        "meanBytes": 3787.7188,
-        "meanReturned": 9.625,
-        "medianMs": 35.03,
-        "p95Ms": 54.96
+        "meanBytes": 3819.8438,
+        "meanReturned": 9.75,
+        "medianMs": 35.68,
+        "p95Ms": 67.08
       },
       "eco": {
         "precisionAt5": 0.2188,
         "recallAt5": 0.9219,
         "mrrAt5": 0.9844,
-        "meanBytes": 139.9688,
-        "meanReturned": 1.4375,
-        "medianMs": 35.75,
-        "p95Ms": 59.55
+        "meanBytes": 140.8438,
+        "meanReturned": 1.4688,
+        "medianMs": 36.45,
+        "p95Ms": 70.04
       },
       "balanced": {
         "precisionAt5": 0.25,
         "recallAt5": 1.0,
         "mrrAt5": 0.9844,
-        "meanBytes": 162.3125,
-        "meanReturned": 1.8125,
-        "medianMs": 36.95,
-        "p95Ms": 60.59
+        "meanBytes": 167.3438,
+        "meanReturned": 1.875,
+        "medianMs": 35.13,
+        "p95Ms": 66.96
       },
       "deep": {
         "precisionAt5": 0.25,
         "recallAt5": 1.0,
         "mrrAt5": 0.9792,
-        "meanBytes": 600.2188,
-        "meanReturned": 12.125,
-        "medianMs": 43.02,
-        "p95Ms": 68.1
+        "meanBytes": 603.1562,
+        "meanReturned": 12.25,
+        "medianMs": 34.69,
+        "p95Ms": 68.32
       },
       "balancedNoCache": {
         "precisionAt5": 0.25,
         "recallAt5": 1.0,
         "mrrAt5": 0.9844,
-        "meanBytes": 162.3125,
-        "meanReturned": 1.8125,
-        "medianMs": 191.46,
-        "p95Ms": 292.48
+        "meanBytes": 167.3438,
+        "meanReturned": 1.875,
+        "medianMs": 204.91,
+        "p95Ms": 249.52
       }
     }
   },
@@ -164,11 +164,11 @@
     "metrics": {
       "precisionAt5": 0.3846,
       "recallAt5": 1.0,
-      "mrrAt5": 0.9103,
-      "meanBytes": 226.9231,
-      "meanReturned": 3.4615,
-      "medianMs": 5.97,
-      "p95Ms": 17.71
+      "mrrAt5": 0.9231,
+      "meanBytes": 223,
+      "meanReturned": 3.1538,
+      "medianMs": 6.25,
+      "p95Ms": 16.47
     },
     "missed": [],
     "abstentionFalsePositives": []
@@ -176,21 +176,21 @@
   "subprocessCli420": {
     "coldNoCache": {
       "runs": 10,
-      "medianMs": 228.11,
-      "p95Ms": 394.5,
-      "meanBytes": 233.9
+      "medianMs": 229.82,
+      "p95Ms": 253.79,
+      "meanBytes": 227.1
     },
     "warmCachedCompact": {
       "runs": 10,
-      "medianMs": 201.49,
-      "p95Ms": 232.42,
-      "meanBytes": 233.9
+      "medianMs": 212.86,
+      "p95Ms": 302.89,
+      "meanBytes": 227.1
     },
     "warmCachedJson": {
       "runs": 10,
-      "medianMs": 225.19,
-      "p95Ms": 260.94,
-      "meanBytes": 1539.5
+      "medianMs": 221.8,
+      "p95Ms": 258.47,
+      "meanBytes": 1475
     }
   },
   "linuxReference": {

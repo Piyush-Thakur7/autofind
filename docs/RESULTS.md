@@ -1,4 +1,4 @@
-# Discovery benchmark · 1.4.1
+# Discovery benchmark · 1.5.0
 
 ## What changed
 
@@ -37,20 +37,20 @@ Measured in-process across 32 labelled English development queries (`P@5` denomi
 ## Unseen held-out evaluation (16 queries at 420 skills, `balanced`)
 
 - **Before (`1.4.0`):** `P@5 = 0.3538`, `R@5 = 0.9231`, `MRR@5 = 0.9038`, `2` misses (`playwright-browser-qa`, `mcp-memory-graph`), `3/3` abstention.
-- **After (`1.4.1`):** `P@5 = 0.3846`, `R@5 = 1.0000`, `MRR@5 = 0.9103`, **`0` misses**, `3/3` abstention, `226.9 B` mean, `5.97 ms` median (`17.71 ms` p95).
+- **After (`1.5.0`):** `P@5 = 0.3846`, `R@5 = 1.0000`, `MRR@5 = 0.9231`, **`0` misses**, `3/3` abstention, `223.0 B` mean, `6.25 ms` median (`16.47 ms` p95).
 
 ## Independent 108-query evaluation (450 skills, separate corpus & tasks)
 
 Reproduced with `py -3 scripts/eval_independent.py` ([eval_100.json](eval_100.json)):
 
-| Category | Queries | R@5 (`1.4.0`) | R@5 (`1.4.1`) | MRR@5 (`1.4.0`) | MRR@5 (`1.4.1`) | Mean bytes |
+| Category | Queries | R@5 (`1.4.1`) | R@5 (`1.5.0`) | MRR@5 (`1.4.1`) | MRR@5 (`1.5.0`) | Mean bytes |
 |---|---:|---:|---:|---:|---:|---:|
-| Single-domain | 38 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 126.3 |
-| Multi-intent | 30 | 0.9889 | 0.9889 | 1.0000 | 1.0000 | 193.6 |
-| Ambiguous short | 12 | 0.6111 | 0.6111 | 0.8333 | 0.8333 | 246.1 |
-| Hinglish mixed | 13 | 1.0000 | 1.0000 | 0.9231 | **0.9615** | 160.7 |
-| **All relevant** | **93** | **0.9462** | **0.9462** | **0.9677** | **0.9731** | **168.3** |
-| **Unrelated abstention** | **15** | **14/15** | **15/15** | — | — | `3.73 ms` |
+| Single-domain | 38 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 130.4 |
+| Multi-intent | 30 | 0.9889 | 0.9889 | 1.0000 | 1.0000 | 196.5 |
+| Ambiguous short | 12 | 0.6111 | **0.6528** | 0.8333 | 0.7917 | 252.9 |
+| Hinglish mixed | 13 | 1.0000 | 1.0000 | 0.9615 | 0.9615 | 166.2 |
+| **All relevant** | **93** | **0.9462** | **0.9516** | **0.9731** | **0.9677** | **172.5** |
+| **Unrelated abstention** | **15** | **15/15** | **15/15** | — | — | `4.81 ms` |
 
 ## Limitations
 
