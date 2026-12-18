@@ -19,14 +19,14 @@ Execute tasks cleanly across **Antigravity, Claude Code, and Codex** with zero w
 Before editing files, installing tools, or reading bulky skill files:
 
 1. **Read Compact Local Metadata Only (Never bulk-read `SKILL.md` files or huge JSON dumps):**
-   - Run `python ~/.autofind/scripts/query_index.py "<task summary>"` (if Python and `~/.autofind/scripts/query_index.py` exist) to fetch ONLY the top 10 matching local/vault skills + spec-safe free tool candidates in ~1 KB of output.
+   - Run `python ~/.autofind/scripts/query_index.py "<task summary>"` (if Python and `~/.autofind/scripts/query_index.py` exist) to fetch ONLY the top 15 matching local/vault skills + spec-safe free tool candidates in ~1–4 KB of output.
    - If `query_index.py` is unavailable, filter `~/.autofind/local-index.json` by keyword (never dump the entire index file into context).
    - Check current session `<skills>`, `<mcp_servers>`, `<subagents>`, installed plugins, and slash/workflow modes actually available right now. Do not invent tools that are not present.
    - Check `~/.autofind/machine-profile.json` and `~/.autofind/catalog.json` (or repo `./catalog.json`) if not already summarized by `query_index.py`.
 
-2. **Select the Optimal Minimal Stack:**
-   - **Skills (Hard Cap: max 3):** Pick only the 1–3 highest-signal matching skills (combining built-in/system skills and indexed vault skills). Never load more than 3 `SKILL.md` files so instructions stay focused and token cost stays low.
-   - **MCPs & Plugins:** Pick only connected MCP servers or installed plugins that directly supply data, docs, UI inspection, or VCS/browser actions for this task.
+2. **Select Every Useful Non-Redundant Tool & Skill:**
+   - **Skills (No Count Cap):** Pick every genuinely relevant, non-redundant skill needed to execute the task properly (combining built-in/system skills and indexed vault skills). Skip unrelated or duplicate skills so context stays clean without sacrificing capability.
+   - **MCPs & Plugins:** Pick every connected MCP server or installed plugin that directly supplies data, docs, UI inspection, or VCS/browser actions for this task.
    - **Subagents / Workflows / Actions:** Decide whether direct execution, specialized subagents (`research`, `browser`, `code-reviewer`, etc.), parallel workflow, or official docs/web verification fits best.
 
 3. **Detect Task Gaps & Free Spec-Safe Upgrades:**
@@ -40,7 +40,7 @@ Before editing files, installing tools, or reading bulky skill files:
    ```text
    AUTOFIND AUDIT
    Task: <1-line exact objective>
-   Skills (max 3): <skill-1 [source]>, <skill-2 [source]>
+   Skills: <skill-1 [source]>, <skill-2 [source]>, ...
    MCPs & Plugins: <connected MCPs/plugins or none needed>
    Subagents / Modes / Actions: <subagents, commands, build/test/QA actions>
    Gaps Found: <gap -> exact fix | None>
@@ -64,8 +64,8 @@ Only after explicit user approval:
 
 1. **Install Approved Upgrades (only if user replied `yes + install`):**
    - Run only official package/CLI/marketplace install commands approved in Phase 1. Never pipe unverified remote scripts into a shell.
-2. **Load Only Approved Skills:**
-   - Read the exact 1–3 approved `SKILL.md` files from their indexed paths in `local-index.json` (or installed paths). Do not read unrelated skills.
+2. **Load Approved Skills:**
+   - Read every approved `SKILL.md` file from its indexed path in `local-index.json` (or installed path). Do not read unrelated skills.
 3. **Execute Thoroughly in Full Quality:**
    - While Phase 1 is terse to save tokens, Phase 3 execution must be complete, careful, and non-rushed. Follow every rule from the approved skills and verify changes against real builds, linters, tests, or live browser checks.
 4. **Verify & Report Factually:**

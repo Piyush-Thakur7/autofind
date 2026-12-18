@@ -9,9 +9,9 @@ Prompt with /autofind
         │
         ▼
 [Phase 1: Read-Only Audit]
-  ├─ Runs scripts/query_index.py "<task>" (~1 KB top-10 matches, never dumps huge index)
+  ├─ Runs scripts/query_index.py "<task>" (~1-4 KB top matches, never dumps huge index)
   ├─ Checks active MCPs, plugins, subagents, & ~/.autofind/machine-profile.json
-  ├─ Selects max 3 highest-signal skills + detects gaps
+  ├─ Selects every relevant, non-redundant skill & tool + detects gaps
   └─ Prints compact Audit Card (~120 tokens)
         │
         ▼
@@ -20,7 +20,7 @@ Prompt with /autofind
         ▼
 [Phase 3: Controlled Execution]
   ├─ (Optional) Installs approved free upgrade only on `yes + install`
-  ├─ Reads ONLY the approved 1-3 SKILL.md files
+  ├─ Reads every approved SKILL.md file (skipping unrelated skills)
   └─ Executes task + runs verification checks
 ```
 
@@ -29,7 +29,7 @@ Prompt with /autofind
 | Problem | How `autofind` Solves It |
 |---|---|
 | Agents truncate skill lists once you cross context limits | `scripts/build_index.py` indexes all installed skills & custom `~/.autofind/vault/` skills into one tiny `local-index.json` |
-| Loading many skills burns tokens & causes conflicting rules | Router inspects 1-line index metadata first and reads **at most 3** matching `SKILL.md` files |
+| Loading many skills burns tokens & causes conflicting rules | Router inspects 1-line index metadata first and loads only genuinely useful, non-redundant `SKILL.md` files |
 | Agents start editing or skip checks before you approve tools | Mandatory **Phase 2 confirmation gate** asks `"Are you sure?"` before any file mutation or install |
 | Heavy or paid tool recommendations break modest laptops | Checks local `machine-profile.json` and recommends only free, lightweight tools from `catalog.json` |
 
@@ -81,7 +81,7 @@ Agent response before doing any edits:
 ```text
 AUTOFIND AUDIT
 Task: Audit React dashboard for mobile responsiveness and WCAG accessibility issues.
-Skills (max 3): a11y-debugging [antigravity-plugin], agency-frontend-developer [local]
+Skills: a11y-debugging [antigravity-plugin], agency-frontend-developer [local], react-best-practices [antigravity-plugin]
 MCPs & Plugins: playwright, chrome-devtools-plugin
 Subagents / Modes / Actions: browser subagent (390x844 & 1440x900), npm run build, oxlint
 Gaps Found: No automated WCAG DOM contrast scanner wired in scripts -> run axe CLI check on local build.

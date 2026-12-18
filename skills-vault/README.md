@@ -8,7 +8,7 @@ Instead of cramming dozens of skills into your agent's default prompt budget, st
 python ~/.autofind/scripts/build_index.py
 ```
 
-`build_index.py` extracts only the compact `name` and short `description` from each `SKILL.md` into `~/.autofind/local-index.json`. When `/autofind` runs, the router scans that index in one quick read and loads only the 1–3 matching skills on demand.
+`build_index.py` extracts only the compact `name` and short `description` from each `SKILL.md` into `~/.autofind/local-index.json`. When `/autofind` runs, the router queries that index in one quick pass and loads only the genuinely useful matching skills for the current task.
 
 ## Creating a Vault Skill
 

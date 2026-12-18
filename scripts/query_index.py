@@ -194,7 +194,7 @@ def main() -> int:
 
     parser = argparse.ArgumentParser(description="Query top matching local/vault skills.")
     parser.add_argument("query", nargs="+", help="Task description or search keywords.")
-    parser.add_argument("--top", type=int, default=10, help="Max skills to print (default: 10).")
+    parser.add_argument("--top", type=int, default=15, help="Max skills to print (default: 15).")
     parser.add_argument("--tools", type=int, default=3, help="Max catalog tools to print (default: 3).")
     parser.add_argument("--index", type=pathlib.Path, default=autofind_dir / "local-index.json")
     parser.add_argument("--profile", type=pathlib.Path, default=autofind_dir / "machine-profile.json")
