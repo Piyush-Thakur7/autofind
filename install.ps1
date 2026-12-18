@@ -16,6 +16,7 @@ New-Item -ItemType Directory -Force -Path $VaultDir | Out-Null
 New-Item -ItemType Directory -Force -Path $ScriptsDest | Out-Null
 
 Copy-Item -Force (Join-Path $RepoRoot 'catalog.json') (Join-Path $AutofindHome 'catalog.json')
+Copy-Item -Force (Join-Path $RepoRoot 'scripts\runtime_specs.py') (Join-Path $ScriptsDest 'runtime_specs.py')
 Copy-Item -Force (Join-Path $RepoRoot 'scripts\build_index.py') (Join-Path $ScriptsDest 'build_index.py')
 Copy-Item -Force (Join-Path $RepoRoot 'scripts\machine_profile.py') (Join-Path $ScriptsDest 'machine_profile.py')
 Copy-Item -Force (Join-Path $RepoRoot 'scripts\query_index.py') (Join-Path $ScriptsDest 'query_index.py')
@@ -51,13 +52,21 @@ if ($ForceClaude -or (Test-Path $ClaudeDir)) {
   $Installed += 'Claude Code (~/.claude)'
 }
 
-# Codex global install (~/.codex)
+# Codex global install (~/.codex and ~/.agents)
 $CodexDir = Join-Path $HomeDir '.codex'
-if ($ForceCodex -or (Test-Path $CodexDir)) {
-  $CodexSkillDir = Join-Path $CodexDir 'skills\autofind'
-  New-Item -ItemType Directory -Force -Path $CodexSkillDir | Out-Null
-  Copy-Item -Force $SkillSrc (Join-Path $CodexSkillDir 'SKILL.md')
-  $Installed += 'Codex (~/.codex)'
+$AgentsDir = Join-Path $HomeDir '.agents'
+if ($ForceCodex -or (Test-Path $CodexDir) -or (Test-Path $AgentsDir)) {
+  if ($ForceCodex -or (Test-Path $CodexDir)) {
+    $CodexSkillDir = Join-Path $CodexDir 'skills\autofind'
+    New-Item -ItemType Directory -Force -Path $CodexSkillDir | Out-Null
+    Copy-Item -Force $SkillSrc (Join-Path $CodexSkillDir 'SKILL.md')
+  }
+  if ($ForceCodex -or (Test-Path $AgentsDir)) {
+    $AgentsSkillDir = Join-Path $AgentsDir 'skills\autofind'
+    New-Item -ItemType Directory -Force -Path $AgentsSkillDir | Out-Null
+    Copy-Item -Force $SkillSrc (Join-Path $AgentsSkillDir 'SKILL.md')
+  }
+  $Installed += 'Codex (~/.codex & ~/.agents)'
 }
 
 $PythonExe = $null

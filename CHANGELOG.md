@@ -2,6 +2,19 @@
 
 All notable changes to `autofind` are documented in this file.
 
+## [1.2.1] - 2026-12-18
+
+### Fixed
+- **BM25 Term Frequency & Protected Tech Keywords (`scripts/query_index.py`):** Preserved repeated occurrences in document tokenization (`unique=False`) so BM25 `tf` saturation genuinely scores multi-mention skills higher, and protected tech terms (`postgres`, `nextjs`, `css`, `k8s`, `express`, `scss`, etc.) from over-stemming.
+- **Generic Verb Overmatching (`scripts/query_index.py`):** Added multi-concept coordination weighting and generic action verb dampening so domain-specific matches (e.g. Postgres/SQL) cleanly outrank generic single-verb matches (`optimize-*`).
+- **Duplicate Indexing Prevention (`scripts/build_index.py`, `scripts/query_index.py`):** Deduplicated global skills by `(name, workspaceRoot)` using deterministic source priority so mirrored or dual-installed skills (`~/.codex/skills` + `~/.agents/skills`) are never indexed twice.
+- **Workspace Isolation, Removal & Atomic Writes (`scripts/build_index.py`, `scripts/query_index.py`, `scripts/runtime_specs.py`):** Persisted registered workspaces in `~/.autofind/workspaces.json` with `atomic_write_json()`, tagged workspace entries with `workspaceRoot` so Project A skills never leak into Project B queries, and added `remove-workspace` + stale workspace pruning.
+- **Codex Discovery Path (`scripts/build_index.py`, installers, `doctor`):** Added user-level `~/.agents/skills` indexing and install/uninstall alongside `~/.codex/skills`.
+- **True Frontmatter-Only Streaming (`scripts/build_index.py`):** Replaced full-file `read_text()` with line-by-line header streaming stopping at closing `---`.
+- **Shared Runtime Source of Truth (`scripts/runtime_specs.py`, `scripts/machine_profile.py`):** Unified CLI binary definitions across profiler and catalog deduplication.
+- **CLI Diagnostics & Verify Repo Flag (`scripts/autofind_cli.py`):** Improved `doctor` to list broken skill paths and stale workspaces, and added `verify --repo <path>` with actionable errors outside a repo checkout.
+- **Documentation & Benchmark (`README.md`, `scripts/benchmark.py`):** Clarified discovery payload savings (`~97% smaller discovery payload`) and agent-level confirmation workflow, and added a 32-query + 5,000-skill benchmark suite.
+
 ## [1.2.0] - 2026-12-18
 
 ### Added

@@ -10,7 +10,8 @@ $Targets = @(
   (Join-Path $HomeDir '.gemini\config\rules\autofind-trigger.md'),
   (Join-Path $HomeDir '.claude\skills\autofind'),
   (Join-Path $HomeDir '.claude\commands\autofind.md'),
-  (Join-Path $HomeDir '.codex\skills\autofind')
+  (Join-Path $HomeDir '.codex\skills\autofind'),
+  (Join-Path $HomeDir '.agents\skills\autofind')
 )
 
 foreach ($Target in $Targets) {

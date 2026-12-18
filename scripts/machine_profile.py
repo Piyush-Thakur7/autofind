@@ -2,19 +2,25 @@
 """
 Collect non-identifying local hardware and CLI runtime metadata so /autofind
 only recommends free tools that fit the user's machine specs.
-Writes strictly to ~/.autofind/machine-profile.json.
+Writes strictly to ~/.autofind/machine-profile.json atomically.
 """
 
 from __future__ import annotations
 
 import argparse
 import ctypes
-import json
 import os
 import pathlib
 import platform
 import shutil
 import subprocess
+import sys
+
+SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+from runtime_specs import RUNTIME_CANDIDATES, atomic_write_json  # noqa: E402
 
 
 def detect_ram_gb() -> float | None:
@@ -66,9 +72,7 @@ def detect_free_disk_gb() -> float | None:
 
 
 def detect_runtimes() -> list[str]:
-    candidates = ["git", "gh", "node", "npm", "npx", "python", "python3", "uv", "rg", "docker"]
-    found = [cmd for cmd in candidates if shutil.which(cmd) is not None]
-    return found
+    return [cmd for cmd in RUNTIME_CANDIDATES if shutil.which(cmd) is not None]
 
 
 def main() -> int:
@@ -91,8 +95,7 @@ def main() -> int:
         "runtimes": detect_runtimes(),
     }
 
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(profile, indent=2), encoding="utf-8")
+    atomic_write_json(args.out, profile, indent=2)
     print(f"Saved machine profile -> {args.out}")
     return 0
 

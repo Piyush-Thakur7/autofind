@@ -33,9 +33,9 @@ Prompt with /autofind
 
 | Problem | How `autofind` Solves It |
 |---|---|
-| Agents truncate skill lists once you cross context limits | `build_index.py` indexes all installed skills & custom `~/.autofind/vault/` skills into one compact `local-index.json` |
-| Reading large skill lists wastes tokens & adds rule conflicts | `query_index.py` ranks matches locally using BM25 + dev synonyms and surfaces only relevant candidates |
-| Agents start editing or skip checks before you approve tools | Mandatory **Phase 2 confirmation gate** asks `"Are you sure?"` before any file mutation or install |
+| Agents truncate skill lists once you cross context limits | `build_index.py` indexes installed skills (`Antigravity`, `Claude Code`, `Codex`, `~/.agents/skills`, & `~/.autofind/vault/`) into one compact `local-index.json` |
+| Reading large skill lists wastes tokens & adds rule conflicts | `query_index.py` ranks matches locally using BM25 + dev synonyms (~97% smaller discovery payload vs loading the full local index) |
+| Agents start editing or skip checks before you approve tools | **Agent-level confirmation workflow** instructs the assistant to pause and ask `"Are you sure?"` before any file mutation or install |
 | Heavy or paid tool recommendations break modest laptops | Checks local `machine-profile.json` and suggests only free, lightweight tools from `catalog.json` (`22` curated entries) |
 
 ## Cross-Agent Support
@@ -44,7 +44,7 @@ Prompt with /autofind
 |---|---|---|
 | **Antigravity** | `.agents/skills/autofind/SKILL.md`, `rules/autofind-trigger.md`, `GEMINI.md` | `/autofind` anywhere in prompt |
 | **Claude Code** | `.claude/skills/autofind/SKILL.md`, `.claude/commands/autofind.md`, `CLAUDE.md` | `/autofind <task>` |
-| **Codex** | `.agents/skills/autofind/SKILL.md`, `AGENTS.md` | `/autofind` anywhere in prompt |
+| **Codex** | `~/.codex/skills/autofind/SKILL.md`, `~/.agents/skills/autofind/SKILL.md`, `.agents/skills/autofind/SKILL.md`, `AGENTS.md` | `/autofind` anywhere in prompt |
 
 ## Installation
 
@@ -84,8 +84,10 @@ python ~/.autofind/scripts/autofind_cli.py doctor
 | `python ~/.autofind/scripts/autofind_cli.py doctor` | Verify global agent triggers, skill index health, and machine profile |
 | `python ~/.autofind/scripts/autofind_cli.py query "<task>"` | Test BM25 skill ranking and spec-safe free tool matching |
 | `python ~/.autofind/scripts/autofind_cli.py add-vault <name> --description "..."` | Scaffold a safe new vault skill and refresh `local-index.json` |
-| `python ~/.autofind/scripts/autofind_cli.py index` | Re-index local & custom vault skills (pass `--workspace <dir>` if needed) |
+| `python ~/.autofind/scripts/autofind_cli.py index` | Re-index local, vault, and persisted workspace skills (`workspaces.json`) |
+| `python ~/.autofind/scripts/autofind_cli.py remove-workspace <dir>` | Unregister a workspace directory and prune its skills from `local-index.json` |
 | `python ~/.autofind/scripts/autofind_cli.py profile` | Refresh non-identifying hardware & runtime snapshot |
+| `python ~/.autofind/scripts/autofind_cli.py verify --repo <path>` | Run offline verification suite against an `autofind` checkout |
 
 ## Example Usage & Output
 
@@ -130,10 +132,12 @@ autofind/
 ├── catalog.json                       # Curated directory of 22 free, lightweight tools
 ├── examples/pre-ship-checklist/       # Ready-to-copy sample vault skill
 ├── scripts/
-│   ├── autofind_cli.py                # Unified CLI (query, index, profile, doctor, add-vault)
-│   ├── build_index.py                 # Frontmatter-only local + vault skill indexer
+│   ├── autofind_cli.py                # Unified CLI (query, index, profile, doctor, add-vault, verify)
+│   ├── build_index.py                 # Frontmatter-only streaming local + vault skill indexer
 │   ├── machine_profile.py             # Non-identifying hardware/runtime detector
 │   ├── query_index.py                 # BM25 + synonym skill & tool matcher
+│   ├── runtime_specs.py               # Shared CLI runtime specs & atomic JSON writer
+│   ├── benchmark.py                   # 30+ query Precision@5/Recall@5/MRR & 5k-skill benchmark
 │   └── verify.py                      # Offline test, schema, parity & security suite
 ├── tests/test_autofind.py             # Standard-library unittest suite
 ├── install.ps1 / install.sh           # Non-destructive global installers
@@ -147,7 +151,8 @@ autofind/
 ## Security & Privacy
 
 - **Zero personal files in Git:** `.autofind/`, `local-index.json`, `machine-profile.json`, `.env*`, keys, and tokens are excluded via `.gitignore`.
-- **Frontmatter-only indexing:** `build_index.py` skips symlinks escaping roots, skips `inactive-skills/`, caps reads at `64 KB`, strips UTF-8 BOM safely, and extracts only `name` and short `description` (`<= 140` chars).
+- **True frontmatter-only streaming:** `build_index.py` reads header lines up to the closing `---` (never loading full `SKILL.md` bodies), skips symlinks escaping roots, skips `inactive-skills/`, caps file size at `64 KB`, strips UTF-8 BOM safely, and extracts only `name` and short `description` (`<= 140` chars).
+- **Atomic JSON & workspace isolation:** `local-index.json`, `workspaces.json`, and `machine-profile.json` use atomic `os.replace()` writes, and workspace skills are strictly scoped to the active project directory so unrelated projects never leak.
 - **Path-traversal protection:** `add-vault` strictly validates lowercase hyphenated names (`^[a-z0-9][a-z0-9-]{1,48}$`) and enforces containment inside `~/.autofind/vault/`.
 - **Opt-in installs only:** External tools are never installed automatically without an explicit `yes + install`.
 - See [SECURITY.md](SECURITY.md) for the full threat model.

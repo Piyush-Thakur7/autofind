@@ -12,6 +12,7 @@ TARGETS=(
   "$HOME/.claude/skills/autofind"
   "$HOME/.claude/commands/autofind.md"
   "$HOME/.codex/skills/autofind"
+  "$HOME/.agents/skills/autofind"
 )
 
 for target in "${TARGETS[@]}"; do

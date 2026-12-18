@@ -9,6 +9,7 @@ SCRIPTS_DEST="$AUTOFIND_HOME/scripts"
 mkdir -p "$VAULT_DIR" "$SCRIPTS_DEST"
 
 cp -f "$REPO_ROOT/catalog.json" "$AUTOFIND_HOME/catalog.json"
+cp -f "$REPO_ROOT/scripts/runtime_specs.py" "$SCRIPTS_DEST/runtime_specs.py"
 cp -f "$REPO_ROOT/scripts/build_index.py" "$SCRIPTS_DEST/build_index.py"
 cp -f "$REPO_ROOT/scripts/machine_profile.py" "$SCRIPTS_DEST/machine_profile.py"
 cp -f "$REPO_ROOT/scripts/query_index.py" "$SCRIPTS_DEST/query_index.py"
@@ -36,10 +37,16 @@ if [ -d "$HOME/.claude" ] || [ "${FORCE_CLAUDE:-0}" = "1" ]; then
   installed="$installed ClaudeCode"
 fi
 
-# Codex (~/.codex)
-if [ -d "$HOME/.codex" ] || [ "${FORCE_CODEX:-0}" = "1" ]; then
-  mkdir -p "$HOME/.codex/skills/autofind"
-  cp -f "$SKILL_SRC" "$HOME/.codex/skills/autofind/SKILL.md"
+# Codex (~/.codex and ~/.agents)
+if [ -d "$HOME/.codex" ] || [ -d "$HOME/.agents" ] || [ "${FORCE_CODEX:-0}" = "1" ]; then
+  if [ -d "$HOME/.codex" ] || [ "${FORCE_CODEX:-0}" = "1" ]; then
+    mkdir -p "$HOME/.codex/skills/autofind"
+    cp -f "$SKILL_SRC" "$HOME/.codex/skills/autofind/SKILL.md"
+  fi
+  if [ -d "$HOME/.agents" ] || [ "${FORCE_CODEX:-0}" = "1" ]; then
+    mkdir -p "$HOME/.agents/skills/autofind"
+    cp -f "$SKILL_SRC" "$HOME/.agents/skills/autofind/SKILL.md"
+  fi
   installed="$installed Codex"
 fi
 

@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """
 Unified CLI for autofind:
-  autofind_cli.py query <task> [--top 15] [--tools 3] [--json]
-  autofind_cli.py index [--workspace <dir>] [--no-home]
+  autofind_cli.py query <task> [--top 15] [--tools 3] [--workspace <dir>] [--all-workspaces] [--json]
+  autofind_cli.py index [--workspace <dir>] [--remove-workspace <dir>] [--no-home]
+  autofind_cli.py remove-workspace <dir>
   autofind_cli.py profile
   autofind_cli.py doctor
   autofind_cli.py add-vault <name> [--description "..."]
-  autofind_cli.py verify
+  autofind_cli.py verify [--repo <path>]
 
 Python 3 standard library only.
 """
@@ -52,8 +53,12 @@ def cmd_doctor(home_dir: pathlib.Path, autofind_dir: pathlib.Path) -> int:
             home_dir / ".claude" / "commands" / "autofind.md",
         ),
         (
-            "Codex Skill",
+            "Codex Skill (~/.codex)",
             home_dir / ".codex" / "skills" / "autofind" / "SKILL.md",
+        ),
+        (
+            "Codex Skill (~/.agents)",
+            home_dir / ".agents" / "skills" / "autofind" / "SKILL.md",
         ),
     ]
 
@@ -70,21 +75,44 @@ def cmd_doctor(home_dir: pathlib.Path, autofind_dir: pathlib.Path) -> int:
         try:
             data = json.loads(index_path.read_text(encoding="utf-8"))
             skills = data.get("skills", [])
-            missing_paths = sum(
-                1 for s in skills if isinstance(s, dict) and not pathlib.Path(str(s.get("path", ""))).exists()
-            )
+            broken: list[tuple[str, str]] = []
+            for s in skills:
+                if not isinstance(s, dict):
+                    continue
+                p_str = str(s.get("path", ""))
+                if not p_str or not pathlib.Path(p_str).exists():
+                    broken.append((str(s.get("name", "<unknown>")), p_str))
+            workspaces = data.get("workspaces", [])
             indexed_at = data.get("indexedAt", "unknown")
+            status = "WARN" if broken else "OK"
             print(
-                f"  [OK] Skill Index: {len(skills)} skills (indexedAt={indexed_at}, brokenPaths={missing_paths})"
+                f"  [{status}] Skill Index: {len(skills)} skills (indexedAt={indexed_at}, "
+                f"workspaces={len(workspaces)}, brokenPaths={len(broken)})"
             )
-            if missing_paths > 0:
-                print("       Hint: run `autofind_cli.py index` to prune deleted skill paths.")
+            if broken:
+                for bname, bpath in broken[:5]:
+                    print(f"       missing: {bname} -> {bpath}")
+                if len(broken) > 5:
+                    print(f"       ... and {len(broken) - 5} more missing paths.")
+                print("       Fix: run `python ~/.autofind/scripts/autofind_cli.py index` to prune deleted paths.")
         except Exception as exc:
             print(f"  [ERR] Corrupt local-index.json: {exc}")
             healthy = False
     else:
         print(f"  [ERR] Missing skill index: {index_path}")
         healthy = False
+
+    ws_file = autofind_dir / "workspaces.json"
+    if ws_file.exists():
+        try:
+            ws_data = json.loads(ws_file.read_text(encoding="utf-8"))
+            ws_list = ws_data.get("workspaces", []) if isinstance(ws_data, dict) else []
+            stale = [str(w) for w in ws_list if not pathlib.Path(str(w)).exists()]
+            if stale:
+                print(f"  [WARN] Stale Workspaces ({len(stale)}): {', '.join(stale[:3])}")
+                print("       Fix: run `python ~/.autofind/scripts/autofind_cli.py index` to prune stale workspaces.")
+        except Exception as exc:
+            print(f"  [WARN] Unreadable workspaces.json: {exc}")
 
     profile_path = autofind_dir / "machine-profile.json"
     if profile_path.exists():
@@ -159,10 +187,37 @@ def cmd_add_vault(
     print(f"Created vault skill -> {skill_file}")
 
     index_args = ["--vault-dir", str(vault_dir), "--out", str(autofind_dir / "local-index.json")]
+    ws_file = autofind_dir / "workspaces.json"
+    if ws_file.exists():
+        index_args.extend(["--workspaces-file", str(ws_file)])
     if no_home:
         index_args.append("--no-home")
-    rc = run_script("build_index.py", index_args)
-    return rc
+    return run_script("build_index.py", index_args)
+
+
+def cmd_verify(repo_dir: pathlib.Path | None) -> int:
+    candidates: list[pathlib.Path] = []
+    if repo_dir:
+        resolved = repo_dir.resolve()
+        if not resolved.exists():
+            print(f"Error: repository directory not found: {resolved}", file=sys.stderr)
+            return 1
+        candidates.append(resolved / "scripts" / "verify.py")
+    else:
+        candidates.append(SCRIPTS_DIR / "verify.py")
+        candidates.append(pathlib.Path.cwd() / "scripts" / "verify.py")
+
+    for target in candidates:
+        if target.exists() and target.is_file():
+            proc = subprocess.run([sys.executable, str(target)])
+            return proc.returncode
+
+    print(
+        "Error: scripts/verify.py not found here. `verify` requires an autofind repository checkout "
+        "(pass `--repo <path-to-autofind-repo>` or run inside the cloned repo).",
+        file=sys.stderr,
+    )
+    return 1
 
 
 def main() -> int:
@@ -173,13 +228,23 @@ def main() -> int:
     p_query.add_argument("query", nargs="+")
     p_query.add_argument("--top", type=int, default=15)
     p_query.add_argument("--tools", type=int, default=3)
+    p_query.add_argument("--workspace", default=None)
+    p_query.add_argument("--all-workspaces", action="store_true")
     p_query.add_argument("--json", action="store_true")
 
     p_index = sub.add_parser("index", help="Rebuild local-index.json.")
     p_index.add_argument("--workspace", default=None)
+    p_index.add_argument("--remove-workspace", default=None)
     p_index.add_argument("--vault-dir", default=None)
+    p_index.add_argument("--workspaces-file", default=None)
     p_index.add_argument("--no-home", action="store_true")
     p_index.add_argument("--out", default=None)
+
+    p_rm_ws = sub.add_parser("remove-workspace", help="Unregister a workspace directory and rebuild index.")
+    p_rm_ws.add_argument("workspace")
+    p_rm_ws.add_argument("--workspaces-file", default=None)
+    p_rm_ws.add_argument("--out", default=None)
+    p_rm_ws.add_argument("--no-home", action="store_true")
 
     p_prof = sub.add_parser("profile", help="Refresh machine-profile.json.")
     p_prof.add_argument("--out", default=None)
@@ -194,11 +259,16 @@ def main() -> int:
     p_add.add_argument("--autofind-dir", type=pathlib.Path, default=pathlib.Path.home() / ".autofind")
     p_add.add_argument("--no-home", action="store_true")
 
-    sub.add_parser("verify", help="Run offline verification suite (requires repo checkout).")
+    p_verify = sub.add_parser("verify", help="Run offline verification suite (requires repo checkout).")
+    p_verify.add_argument("--repo", type=pathlib.Path, default=None, help="Path to autofind repository checkout.")
 
     args = parser.parse_args()
     if args.command == "query":
         extra = [*args.query, "--top", str(args.top), "--tools", str(args.tools)]
+        if args.workspace:
+            extra.extend(["--workspace", args.workspace])
+        if args.all_workspaces:
+            extra.append("--all-workspaces")
         if args.json:
             extra.append("--json")
         return run_script("query_index.py", extra)
@@ -207,12 +277,26 @@ def main() -> int:
         extra = []
         if args.workspace:
             extra.extend(["--workspace", args.workspace])
+        if args.remove_workspace:
+            extra.extend(["--remove-workspace", args.remove_workspace])
         if args.vault_dir:
             extra.extend(["--vault-dir", args.vault_dir])
+        if args.workspaces_file:
+            extra.extend(["--workspaces-file", args.workspaces_file])
         if args.no_home:
             extra.append("--no-home")
         if args.out:
             extra.extend(["--out", args.out])
+        return run_script("build_index.py", extra)
+
+    if args.command == "remove-workspace":
+        extra = ["--remove-workspace", args.workspace]
+        if args.workspaces_file:
+            extra.extend(["--workspaces-file", args.workspaces_file])
+        if args.out:
+            extra.extend(["--out", args.out])
+        if args.no_home:
+            extra.append("--no-home")
         return run_script("build_index.py", extra)
 
     if args.command == "profile":
@@ -226,7 +310,7 @@ def main() -> int:
         return cmd_add_vault(args.name, args.description, args.autofind_dir, no_home=args.no_home)
 
     if args.command == "verify":
-        return run_script("verify.py", [])
+        return cmd_verify(args.repo)
 
     return 1
 
