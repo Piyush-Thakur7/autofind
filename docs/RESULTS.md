@@ -1,8 +1,8 @@
-# Discovery benchmark · 1.4.1rc1
+# Discovery benchmark · 1.4.1
 
 ## What changed
 
-The v1.3 agent instructions requested JSON payloads for up to 15 skills and 3 candidates. The v1.4 line emits a compact shortlist by default and resolves paths only on request (`--details` or `resolve`). In `1.4.1rc1`, `discovery.select()` preserves complementary concept coverers ahead of redundant runner-ups, `query_index.py` adds memory/persistence + pytest synonyms and Hinglish helper stop words, and single-word non-tag tool leakage is filtered (`score > 1.5`).
+The v1.3 agent instructions requested JSON payloads for up to 15 skills and 3 candidates. The v1.4 line emits a compact shortlist by default and resolves paths only on request (`--details` or `resolve`). In `1.4.1`, `discovery.select()` preserves complementary concept coverers ahead of redundant runner-ups, `query_index.py` adds memory/persistence + pytest synonyms and Hinglish helper stop words, and single-word non-tag tool leakage is filtered (`score > 1.5`).
 
 ## Windows 11 measurements (CPython 3.14.3, `amd64`)
 
@@ -37,13 +37,13 @@ Measured in-process across 32 labelled English development queries (`P@5` denomi
 ## Unseen held-out evaluation (16 queries at 420 skills, `balanced`)
 
 - **Before (`1.4.0`):** `P@5 = 0.3538`, `R@5 = 0.9231`, `MRR@5 = 0.9038`, `2` misses (`playwright-browser-qa`, `mcp-memory-graph`), `3/3` abstention.
-- **After (`1.4.1rc1`):** `P@5 = 0.3846`, `R@5 = 1.0000`, `MRR@5 = 0.9103`, **`0` misses**, `3/3` abstention, `226.9 B` mean, `5.97 ms` median (`17.71 ms` p95).
+- **After (`1.4.1`):** `P@5 = 0.3846`, `R@5 = 1.0000`, `MRR@5 = 0.9103`, **`0` misses**, `3/3` abstention, `226.9 B` mean, `5.97 ms` median (`17.71 ms` p95).
 
 ## Independent 108-query evaluation (450 skills, separate corpus & tasks)
 
 Reproduced with `py -3 scripts/eval_independent.py` ([eval_100.json](eval_100.json)):
 
-| Category | Queries | R@5 (`1.4.0`) | R@5 (`1.4.1rc1`) | MRR@5 (`1.4.0`) | MRR@5 (`1.4.1rc1`) | Mean bytes |
+| Category | Queries | R@5 (`1.4.0`) | R@5 (`1.4.1`) | MRR@5 (`1.4.0`) | MRR@5 (`1.4.1`) | Mean bytes |
 |---|---:|---:|---:|---:|---:|---:|
 | Single-domain | 38 | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 126.3 |
 | Multi-intent | 30 | 0.9889 | 0.9889 | 1.0000 | 1.0000 | 193.6 |

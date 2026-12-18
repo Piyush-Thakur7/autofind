@@ -2,7 +2,7 @@
 
 All notable changes to `autofind` are documented in this file.
 
-## [1.4.1rc1] - 2026-12-18
+## [1.4.1] - 2026-12-18
 
 - Fixed intent diversification order in `discovery.select()` so complementary domain matches appear in top slots (`1..5`) ahead of redundant same-domain runner-ups and survive compact budget trimming (`16/16` held-out queries pass with `0` misses, up from `2` misses).
 - Added memory/persistence synonym expansion (`memory`, `remember`, `persist`, `persistent`, `knowledge`), unified `pytest` with testing synonyms, and added Hinglish filler stop words so mixed Hinglish/English technical prompts keep coordination focus.

@@ -6,7 +6,7 @@ Search local Antigravity, Claude Code, Codex and vault skills from one offline c
 
 `Python 3.10+` · `MIT License` · `Offline Search` · `Zero Dependencies`
 
-**1.4.1rc1** · Release candidate based on [v1.4.0](https://github.com/Piyush-Thakur7/autofind/releases/tag/v1.4.0). Built by [Piyush Singh](https://github.com/Piyush-Thakur7) · *Discover smarter. Execute better.*
+**v1.4.1** · Upgraded from [v1.4.0](https://github.com/Piyush-Thakur7/autofind/releases/tag/v1.4.0). Built by [Piyush Singh](https://github.com/Piyush-Thakur7) · *Discover smarter. Execute better.*
 
 [Quickstart](#try-it-in-30-seconds) · [Agent Setup](#agent-setup) · [Benchmarks](#benchmarks) · [Security](#security) · [Changelog](CHANGELOG.md)
 
@@ -37,7 +37,7 @@ If a host cannot discover the wrapper automatically, run the installed CLI direc
 
 ### Example agent response
 
-> **◈ autofind** · `1.4.1rc1`
+> **◈ autofind** · `v1.4.1`
 >
 > **Stack** · React, accessibility review, browser checks  
 > **Plan** · Check keyboard navigation and focus, then verify on mobile.  
@@ -90,15 +90,16 @@ Synthetic offline evaluation comparing `v1.4` compact output modes against the s
 | Corpus size | Mode | Mean bytes | In-process median ms | p95 ms |
 |---:|---|---:|---:|---:|
 | 420 skills | Fixed JSON (simulated v1.3) | 3,737.8 | 4.97 | 7.52 |
-| 420 skills | Balanced (v1.4.1rc1 default) | 160.8 | 5.09 | 8.69 |
+| 420 skills | Balanced (v1.4.1 default) | 160.8 | 5.09 | 8.69 |
 | 5,000 skills | Balanced (cached) | 162.3 | 36.95 | 60.59 |
 | 5,000 skills | Balanced (no cache) | 162.3 | 191.46 | 292.48 |
 
 - **Subprocess CLI (420 skills, 10 queries):** `201.49 ms` warm cached compact median (`232.42 ms` p95) and `228.11 ms` cold `--no-cache` median (`394.50 ms` p95), including interpreter startup.
 - **Unseen held-out set (16 queries):** `R@5 = 1.0000`, `MRR@5 = 0.9103` across 13 coding tasks (`0` misses) and `3/3` clean abstention on non-coding prompts.
 - **Independent 108-query evaluation (`scripts/eval_independent.py`):** `R@5 = 0.9462`, `MRR@5 = 0.9731` across 93 single/multi/ambiguous/Hinglish dev tasks (`168.3 B` mean) and `15/15` clean abstention on non-coding prompts.
+- **Limitations:** Ambiguous 2-word queries (such as `"security check"` or `"slow database"`) can still tie or lose when synthetic distractor names contain the exact noun (`--deep` or more specific phrasing recovers them). CLI `--stats` measures stdout bytes and `ceil(chars/4)` only—not host context injection, model reasoning tokens, or account billing.
 
-See [docs/RESULTS.md](docs/RESULTS.md), [docs/benchmark.json](docs/benchmark.json) and [docs/eval_100.json](docs/eval_100.json) for full tables and limitations.
+See [docs/RESULTS.md](docs/RESULTS.md), [docs/benchmark.json](docs/benchmark.json) and [docs/eval_100.json](docs/eval_100.json) for full tables and methodology.
 
 ## Security
 
