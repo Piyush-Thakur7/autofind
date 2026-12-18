@@ -1,0 +1,79 @@
+param(
+  [switch]$ForceAntigravity,
+  [switch]$ForceClaude,
+  [switch]$ForceCodex
+)
+
+$ErrorActionPreference = 'Stop'
+
+$RepoRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
+$HomeDir = $env:USERPROFILE
+$AutofindHome = Join-Path $HomeDir '.autofind'
+$VaultDir = Join-Path $AutofindHome 'vault'
+$ScriptsDest = Join-Path $AutofindHome 'scripts'
+
+New-Item -ItemType Directory -Force -Path $VaultDir | Out-Null
+New-Item -ItemType Directory -Force -Path $ScriptsDest | Out-Null
+
+Copy-Item -Force (Join-Path $RepoRoot 'catalog.json') (Join-Path $AutofindHome 'catalog.json')
+Copy-Item -Force (Join-Path $RepoRoot 'scripts\build_index.py') (Join-Path $ScriptsDest 'build_index.py')
+Copy-Item -Force (Join-Path $RepoRoot 'scripts\machine_profile.py') (Join-Path $ScriptsDest 'machine_profile.py')
+
+$SkillSrc = Join-Path $RepoRoot '.agents\skills\autofind\SKILL.md'
+$RuleSrc = Join-Path $RepoRoot 'rules\autofind-trigger.md'
+$CmdSrc = Join-Path $RepoRoot '.claude\commands\autofind.md'
+
+$Installed = @()
+
+# Antigravity global install (~/.gemini/config)
+$GeminiConfig = Join-Path $HomeDir '.gemini\config'
+if ($ForceAntigravity -or (Test-Path $GeminiConfig)) {
+  $AgySkillDir = Join-Path $GeminiConfig 'skills\autofind'
+  $AgyRulesDir = Join-Path $GeminiConfig 'rules'
+  New-Item -ItemType Directory -Force -Path $AgySkillDir | Out-Null
+  New-Item -ItemType Directory -Force -Path $AgyRulesDir | Out-Null
+  Copy-Item -Force $SkillSrc (Join-Path $AgySkillDir 'SKILL.md')
+  Copy-Item -Force $RuleSrc (Join-Path $AgyRulesDir 'autofind-trigger.md')
+  $Installed += 'Antigravity (~/.gemini/config)'
+}
+
+# Claude Code global install (~/.claude)
+$ClaudeDir = Join-Path $HomeDir '.claude'
+if ($ForceClaude -or (Test-Path $ClaudeDir)) {
+  $ClaudeSkillDir = Join-Path $ClaudeDir 'skills\autofind'
+  $ClaudeCmdDir = Join-Path $ClaudeDir 'commands'
+  New-Item -ItemType Directory -Force -Path $ClaudeSkillDir | Out-Null
+  New-Item -ItemType Directory -Force -Path $ClaudeCmdDir | Out-Null
+  Copy-Item -Force $SkillSrc (Join-Path $ClaudeSkillDir 'SKILL.md')
+  Copy-Item -Force $CmdSrc (Join-Path $ClaudeCmdDir 'autofind.md')
+  $Installed += 'Claude Code (~/.claude)'
+}
+
+# Codex global install (~/.codex)
+$CodexDir = Join-Path $HomeDir '.codex'
+if ($ForceCodex -or (Test-Path $CodexDir)) {
+  $CodexSkillDir = Join-Path $CodexDir 'skills\autofind'
+  New-Item -ItemType Directory -Force -Path $CodexSkillDir | Out-Null
+  Copy-Item -Force $SkillSrc (Join-Path $CodexSkillDir 'SKILL.md')
+  $Installed += 'Codex (~/.codex)'
+}
+
+$PythonCmd = Get-Command python -ErrorAction SilentlyContinue
+if (-not $PythonCmd) {
+  $PythonCmd = Get-Command py -ErrorAction SilentlyContinue
+}
+
+if ($PythonCmd) {
+  & $PythonCmd.Source (Join-Path $ScriptsDest 'machine_profile.py')
+  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  & $PythonCmd.Source (Join-Path $ScriptsDest 'build_index.py')
+  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+} else {
+  Write-Warning 'Python not found on PATH; skipped machine_profile.py and build_index.py.'
+}
+
+if ($Installed.Count -eq 0) {
+  Write-Host 'Installed autofind core files to ~/.autofind/. No agent home folder detected (~/.gemini/config, ~/.claude, ~/.codex); pass -ForceAntigravity, -ForceClaude, or -ForceCodex if needed.'
+} else {
+  Write-Host ('Installed autofind globally for: ' + ($Installed -join ', '))
+}

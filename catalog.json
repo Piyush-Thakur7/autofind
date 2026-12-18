@@ -1,0 +1,166 @@
+{
+  "version": "1.0.0",
+  "policy": {
+    "cost": "free-only",
+    "maxRecommendedPerAudit": 2,
+    "installMode": "opt-in-confirmation"
+  },
+  "tools": [
+    {
+      "id": "context7-mcp",
+      "name": "Context7 MCP",
+      "kind": "mcp",
+      "category": "docs-research",
+      "cost": "free",
+      "approxSizeMB": 5,
+      "minRamGB": 2,
+      "officialSource": "https://github.com/upstash/context7",
+      "installHint": "npx -y @upstash/context7-mcp",
+      "solvesGap": "Outdated framework/library API guesses by fetching live version-accurate docs."
+    },
+    {
+      "id": "playwright-mcp",
+      "name": "Playwright MCP / CLI",
+      "kind": "mcp",
+      "category": "testing-browser",
+      "cost": "free",
+      "approxSizeMB": 150,
+      "minRamGB": 4,
+      "officialSource": "https://github.com/microsoft/playwright-mcp",
+      "installHint": "npx -y @playwright/mcp@latest",
+      "solvesGap": "Interactive browser QA, DOM inspection, mobile responsiveness, and end-to-end UI verification."
+    },
+    {
+      "id": "oxlint",
+      "name": "oxlint",
+      "kind": "cli",
+      "category": "code-quality",
+      "cost": "free",
+      "approxSizeMB": 15,
+      "minRamGB": 2,
+      "officialSource": "https://oxc.rs/docs/guide/usage/linter",
+      "installHint": "npx oxlint@latest",
+      "solvesGap": "Fast JS/TS static bug and React hooks linting with negligible RAM overhead."
+    },
+    {
+      "id": "biome",
+      "name": "Biome",
+      "kind": "cli",
+      "category": "code-quality",
+      "cost": "free",
+      "approxSizeMB": 25,
+      "minRamGB": 2,
+      "officialSource": "https://biomejs.dev",
+      "installHint": "npx @biomejs/biome check .",
+      "solvesGap": "Single-binary formatting and linting for JS, TS, CSS, and JSON projects."
+    },
+    {
+      "id": "lighthouse-cli",
+      "name": "Lighthouse CLI",
+      "kind": "cli",
+      "category": "ui-ux",
+      "cost": "free",
+      "approxSizeMB": 40,
+      "minRamGB": 4,
+      "officialSource": "https://github.com/GoogleChrome/lighthouse",
+      "installHint": "npx lighthouse <url> --view",
+      "solvesGap": "Automated performance, accessibility, SEO, and Core Web Vitals scoring."
+    },
+    {
+      "id": "axe-core-cli",
+      "name": "@axe-core/cli",
+      "kind": "cli",
+      "category": "ui-ux",
+      "cost": "free",
+      "approxSizeMB": 30,
+      "minRamGB": 4,
+      "officialSource": "https://github.com/dequelabs/axe-core-npm",
+      "installHint": "npx @axe-core/cli <url>",
+      "solvesGap": "WCAG contrast, ARIA, keyboard focus, and semantic HTML accessibility auditing."
+    },
+    {
+      "id": "figma-mcp",
+      "name": "Figma Official MCP",
+      "kind": "mcp",
+      "category": "ui-ux",
+      "cost": "free",
+      "approxSizeMB": 10,
+      "minRamGB": 2,
+      "officialSource": "https://developers.figma.com/docs/figma-mcp-server/",
+      "installHint": "Connect official Figma MCP server (free seat compatible)",
+      "solvesGap": "Inspecting real Figma frames, design tokens, and components instead of guessing layouts."
+    },
+    {
+      "id": "github-cli",
+      "name": "GitHub CLI (gh)",
+      "kind": "cli",
+      "category": "git-devops",
+      "cost": "free",
+      "approxSizeMB": 35,
+      "minRamGB": 2,
+      "officialSource": "https://cli.github.com/",
+      "installHint": "winget install GitHub.cli  # or brew install gh",
+      "solvesGap": "Managing repos, PRs, releases, and GitHub Actions directly from terminal."
+    },
+    {
+      "id": "ripgrep",
+      "name": "ripgrep (rg)",
+      "kind": "cli",
+      "category": "code-quality",
+      "cost": "free",
+      "approxSizeMB": 8,
+      "minRamGB": 1,
+      "officialSource": "https://github.com/BurntSushi/ripgrep",
+      "installHint": "winget install BurntSushi.ripgrep.MSVC  # or brew install ripgrep",
+      "solvesGap": "Instant codebase symbol search without loading whole files into context."
+    },
+    {
+      "id": "uv",
+      "name": "uv (Python Package Manager)",
+      "kind": "cli",
+      "category": "python-ai",
+      "cost": "free",
+      "approxSizeMB": 35,
+      "minRamGB": 2,
+      "officialSource": "https://docs.astral.sh/uv/",
+      "installHint": "winget install astral-sh.uv  # or pipx install uv",
+      "solvesGap": "Fast isolated Python environments and dependency management without system bloat."
+    },
+    {
+      "id": "ruff",
+      "name": "Ruff",
+      "kind": "cli",
+      "category": "python-ai",
+      "cost": "free",
+      "approxSizeMB": 18,
+      "minRamGB": 2,
+      "officialSource": "https://docs.astral.sh/ruff/",
+      "installHint": "uv tool install ruff",
+      "solvesGap": "Fast Python linting, security rule checks, and code formatting."
+    },
+    {
+      "id": "hurl",
+      "name": "Hurl",
+      "kind": "cli",
+      "category": "backend-api",
+      "cost": "free",
+      "approxSizeMB": 12,
+      "minRamGB": 1,
+      "officialSource": "https://hurl.dev",
+      "installHint": "winget install Orange.Hurl  # or brew install hurl",
+      "solvesGap": "Declarative HTTP/REST API assertions and status verification from plain text files."
+    },
+    {
+      "id": "trivy",
+      "name": "Trivy",
+      "kind": "cli",
+      "category": "git-devops",
+      "cost": "free",
+      "approxSizeMB": 75,
+      "minRamGB": 4,
+      "officialSource": "https://trivy.dev",
+      "installHint": "winget install AquaSecurity.Trivy  # or brew install trivy",
+      "solvesGap": "Dependency vulnerability, misconfiguration, and leaked secret scanning before commits."
+    }
+  ]
+}
